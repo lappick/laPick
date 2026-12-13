@@ -173,11 +173,7 @@ class ScrapeOrchestrator:
                     )
                     skip_icecat = request.skip_icecat or env_skip_icecat
                     if skip_icecat:
-                        reason = (
-                            "request.skip_icecat=True"
-                            if request.skip_icecat
-                            else "SKIP_ICECAT_ENRICHMENT=true"
-                        )
+                        reason = "request.skip_icecat=True" if request.skip_icecat else "SKIP_ICECAT_ENRICHMENT=true"
                         logger.info(
                             "[Orchestrator] Skipping Stage 3/4 Icecat Enrichment (%s).",
                             reason,
