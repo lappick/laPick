@@ -76,7 +76,12 @@ def test_ai_app_registers_idempotency_before_api_key_auth():
     assert middleware_classes.index(APIKeyAuthMiddleware) < middleware_classes.index(IdempotencyMiddleware)
 
 
-@pytest.mark.asyncio
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.mark.anyio
 async def test_unauthenticated_request_rejected_before_idempotency():
     cache = InMemoryCacheProvider()
     await cache.connect()
@@ -98,7 +103,7 @@ async def test_unauthenticated_request_rejected_before_idempotency():
         assert auth.json()["exec"] == 1
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_get_and_missing_header_pass_through():
     cache = InMemoryCacheProvider()
     await cache.connect()
@@ -117,7 +122,7 @@ async def test_get_and_missing_header_pass_through():
         assert counters["post"] == 2
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_invalid_key_400_replay_and_mismatch_422():
     cache = InMemoryCacheProvider()
     await cache.connect()
@@ -141,7 +146,7 @@ async def test_invalid_key_400_replay_and_mismatch_422():
         assert mismatch.status_code == 422
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_in_progress_409_and_5xx_or_exception_retry():
     cache = InMemoryCacheProvider()
     await cache.connect()
