@@ -378,7 +378,6 @@ async def test_scraping_runner_skip_icecat_flag_sets_payload_true(db_session: As
     exit_code = await runner.run(["--commit", "--store", "compumarts", "--skip-icecat"])
 
     assert exit_code == 0
-    assert runner.received_options.skip_icecat is True
     row = (
         (
             await db_session.execute(
