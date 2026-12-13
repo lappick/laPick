@@ -314,7 +314,16 @@ def test_storage_factory_create_and_invalid_provider() -> None:
         StorageFactory.create(settings=invalid, boto3_client=fake)
 
 
-def test_storage_settings_is_configured_combinations() -> None:
+def test_storage_settings_is_configured_combinations(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in (
+        "AWS_WEB_IDENTITY_TOKEN_FILE",
+        "AWS_ROLE_ARN",
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "AWS_PROFILE",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
     empty = StorageSettings(
         aws_s3_bucket="",
         aws_access_key_id="",
@@ -354,3 +363,36 @@ def test_storage_settings_is_configured_combinations() -> None:
         aws_s3_endpoint_url=None,
     )
     assert half_credentials.is_configured is False
+
+    monkeypatch.setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/eks.amazonaws.com/serviceaccount/token")
+    iam_configured = StorageSettings(
+        aws_s3_bucket="bucket",
+        aws_access_key_id="",
+        aws_secret_access_key="",
+        aws_s3_endpoint_url=None,
+    )
+    assert iam_configured.is_configured is True
+
+
+def test_storage_settings_empty_strings_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AWS_S3_USE_SSL", "")
+    monkeypatch.setenv("AWS_S3_FORCE_PATH_STYLE", "   ")
+    settings = StorageSettings(_env_file=None)
+    assert settings.aws_s3_use_ssl is True
+    assert settings.aws_s3_force_path_style is False
+
+
+def test_resolve_env_file_by_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.storage_config import _resolve_env_file
+
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    assert _resolve_env_file() is not None
+
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    assert _resolve_env_file() is not None
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    assert _resolve_env_file() is None
+
+    monkeypatch.setenv("ENVIRONMENT", "prod")
+    assert _resolve_env_file() is None

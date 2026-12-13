@@ -40,7 +40,16 @@ def s3_service(storage_settings, mock_s3_client):
     return S3StorageService(settings=storage_settings, boto3_client=mock_s3_client)
 
 
-def test_storage_settings_configuration():
+def test_storage_settings_configuration(monkeypatch):
+    for var in (
+        "AWS_WEB_IDENTITY_TOKEN_FILE",
+        "AWS_ROLE_ARN",
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "AWS_PROFILE",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
     configured = StorageSettings(
         aws_access_key_id="key",
         aws_secret_access_key="secret",
@@ -51,6 +60,39 @@ def test_storage_settings_configuration():
 
     unconfigured = StorageSettings(aws_access_key_id="", aws_secret_access_key="", aws_s3_endpoint_url=None)
     assert unconfigured.is_configured is False
+
+    monkeypatch.setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "/var/run/secrets/eks.amazonaws.com/serviceaccount/token")
+    iam_configured = StorageSettings(
+        aws_access_key_id="",
+        aws_secret_access_key="",
+        aws_s3_bucket="bucket",
+        aws_s3_endpoint_url=None,
+    )
+    assert iam_configured.is_configured is True
+
+    empty_env = StorageSettings(
+        _env_file=None,
+        aws_s3_use_ssl="",
+        aws_s3_force_path_style="",
+    )
+    assert empty_env.aws_s3_use_ssl is True
+    assert empty_env.aws_s3_force_path_style is False
+
+
+def test_resolve_env_file_by_environment(monkeypatch):
+    from app.core.storage_config import _resolve_env_file
+
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    assert _resolve_env_file() is not None
+
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    assert _resolve_env_file() is not None
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    assert _resolve_env_file() is None
+
+    monkeypatch.setenv("ENVIRONMENT", "prod")
+    assert _resolve_env_file() is None
 
 
 def test_storage_factory_resolution(storage_settings, mock_s3_client):
