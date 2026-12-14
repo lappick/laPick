@@ -162,6 +162,12 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
 
   return (
     <div className="space-y-5">
+      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+        <h1 className="font-display text-[22px] sm:text-[26px] font-bold text-[var(--text-primary)] leading-tight">
+          {isAr ? 'تصفح كل اللابتوبات' : 'Browse all laptops'}
+        </h1>
+      </div>
+
       {/* 1. Search & filters panel */}
       <div className="panel space-y-4">
         {/* Search input */}
@@ -388,7 +394,7 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
                         </span>
                       )}
                     </div>
-                    <h4 dir="auto" className="cc-title">
+                    <h2 dir="auto" className="cc-title">
                       <button
                         type="button"
                         onClick={() => onSelectLaptop && onSelectLaptop(item)}
@@ -396,37 +402,32 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
                       >
                         {displayTitle}
                       </button>
-                    </h4>
+                    </h2>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5 min-w-0">
-                    {item.cpu_model && (
-                      <span dir="ltr" title={item.cpu_model} className="catalog-spec-chip">
-                        {item.cpu_model}
-                      </span>
-                    )}
-                    {item.gpu_model && (
-                      <span dir="ltr" title={item.gpu_model} className="catalog-spec-chip">
-                        {item.gpu_model}
-                      </span>
-                    )}
-                    {item.ram_capacity_gb > 0 && (
-                      <span className="catalog-spec-chip tabular-nums">{item.ram_capacity_gb}GB RAM</span>
-                    )}
-                    {item.storage_capacity_gb > 0 && (
-                      <span className="catalog-spec-chip tabular-nums">
-                        {item.storage_capacity_gb >= 1024
-                          ? `${item.storage_capacity_gb / 1024}TB`
-                          : `${item.storage_capacity_gb}GB`}{' '}
-                        SSD
-                      </span>
-                    )}
-                    {item.display_size_inches > 0 && (
-                      <span dir="ltr" className="catalog-spec-chip tabular-nums">
-                        {item.display_size_inches}"
-                      </span>
-                    )}
-                  </div>
+                  {(() => {
+                    const specParts: string[] = []
+                    if (item.cpu_model) specParts.push(item.cpu_model)
+                    if (item.gpu_model) specParts.push(item.gpu_model)
+                    if (item.ram_capacity_gb > 0) specParts.push(`${item.ram_capacity_gb}GB RAM`)
+                    if (item.storage_capacity_gb > 0) {
+                      specParts.push(
+                        item.storage_capacity_gb >= 1024
+                          ? `${item.storage_capacity_gb / 1024}TB SSD`
+                          : `${item.storage_capacity_gb}GB SSD`,
+                      )
+                    }
+                    if (item.display_size_inches > 0) specParts.push(`${item.display_size_inches}"`)
+                    if (specParts.length === 0) return null
+                    return (
+                      <p
+                        dir="ltr"
+                        className="font-mono text-[11.5px] tabular-nums text-[var(--text-secondary)] leading-relaxed line-clamp-2 text-start"
+                      >
+                        {specParts.join(' · ')}
+                      </p>
+                    )
+                  })()}
 
                   {activeMetricDefs.length > 0 && (
                     <div className="flex flex-wrap gap-1">
@@ -539,9 +540,9 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
       ) : error ? (
         /* Error state */
         <div className="py-14 px-4 text-center panel space-y-3">
-          <h3 className="text-[15px] font-semibold text-[var(--danger)]">
+          <h2 className="text-[15px] font-semibold text-[var(--danger)]">
             {isAr ? 'تعذّر تحميل الكتالوج حالياً' : 'Could not load catalog right now'}
-          </h3>
+          </h2>
           <p className="text-[12.5px] text-[var(--text-muted)] max-w-md mx-auto">
             {isAr
               ? 'تأكد من تشغيل خدمة الكتالوج ثم أعد المحاولة.'
@@ -558,9 +559,9 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
             <Search className="w-5 h-5" strokeWidth={1.8} />
           </div>
           <div className="space-y-1">
-            <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
               {isAr ? 'لم نعثر على لابتوبات مطابقة لبحثك' : 'No matching laptops found'}
-            </h3>
+            </h2>
             <p className="text-[12.5px] text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
               {isAr
                 ? 'جرب البحث بكلمات أبسط، أو إزالة بعض الفلاتر، أو كتابة اسم الموديل الأساسي مثل LOQ أو TUF أو Pavilion.'

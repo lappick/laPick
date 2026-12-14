@@ -82,9 +82,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Laptop className="w-4.5 h-4.5" strokeWidth={1.8} />
           </div>
           <div className="min-w-0">
-            <h1 className="nav-title">
+            <span className="nav-title block">
               <span>la<span className="text-[var(--gold)] font-bold">P</span>ick</span>
-            </h1>
+            </span>
             <p className="nav-sub">
               {isAr
                 ? 'مقارنة أسعار مصر + مراجعات حقيقية'

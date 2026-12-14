@@ -17,6 +17,7 @@ venv/
 .pytest_cache/
 .coverage
 htmlcov/
+coverage/
 
 # Editor & OS files
 .vscode/
@@ -59,3 +60,10 @@ TestResults/
 *.suo
 *.userprefs
 nginx/certs/
+
+# Impeccable local skills & hooks
+.impeccable/
+.agents/
+.agent/skills/impeccable/
+.github/hooks/
+.github/agents/
