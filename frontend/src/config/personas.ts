@@ -25,7 +25,7 @@ export const PERSONA_CATEGORIES: PersonaCategoryDef[] = [
   {
     id: 'balanced',
     defaultPersona: 'balanced',
-    labelAr: 'كل حاجة شوية',
+    labelAr: 'استخدام متوازن',
     labelEn: 'Balanced',
     descAr: 'توازن بين السعر والأداء والاعتمادية',
     descEn: 'Balanced mix of price, speed and reliability',
@@ -179,7 +179,7 @@ export const PERSONA_CATEGORIES: PersonaCategoryDef[] = [
 ]
 
 export const PERSONA_LABELS: Record<PersonaType, { ar: string; en: string }> = {
-  balanced: { ar: 'كل حاجة شوية', en: 'Balanced' },
+  balanced: { ar: 'استخدام متوازن', en: 'Balanced' },
   daily_student: { ar: 'دراسة وجامعة', en: 'Study & University' },
   daily_business: { ar: 'بيزنس وتنقل', en: 'Business & Travel' },
   daily_office: { ar: 'أوفيس وإنتاجية', en: 'Office & Productivity' },
