@@ -405,3 +405,89 @@ async def test_admin_laptop_patch_route_auth_validation_and_success(monkeypatch)
             assert data["laptop"]["admin_overridden_fields"] == data["admin_overridden_fields"]
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_admin_laptop_edit_service_no_reviews_preserves_chassis_tier_and_avoids_50_blend(monkeypatch):
+    laptop = _make_sample_laptop("laptop_lenovo_ideapad_slim_315irh10_83k100qped")
+    laptop.brand = "Lenovo"
+    laptop.laptop_family = "IdeaPad Slim 3"
+    laptop.has_reviews = False
+    laptop.battery_cells = None
+    laptop.metrics.community_nlp_score = 56.0
+    laptop.metrics.thermals_score = 50.0
+    laptop.metrics.acoustics_score = 50.0
+    laptop.metrics.build_and_hinges_score = 75.0
+    laptop.metrics.keyboard_and_trackpad_score = 50.0
+    laptop.metrics.real_battery_and_reliability_score = 50.0
+    laptop.metrics.build_quality_score = 90.0
+
+    fake_session = MagicMock()
+    fake_session.commit = AsyncMock()
+    fake_session.flush = AsyncMock()
+
+    fake_cache = MagicMock()
+    fake_cache.clear_prefix = AsyncMock()
+
+    monkeypatch.setattr(
+        "app.repositories.laptop_repository.LaptopRepository.get_by_canonical_id",
+        AsyncMock(return_value=laptop),
+    )
+
+    service = AdminLaptopEditService(cache=fake_cache)
+    resp = await service.update_laptop_specs(
+        session=fake_session,
+        canonical_id=laptop.canonical_id,
+        request=AdminLaptopUpdateRequest(battery_cells=3),
+    )
+
+    assert resp.metrics_after.build_quality_score == 90.0
+    assert resp.metrics_after.community_nlp_score == 56.0
+    assert float(laptop.metrics.build_and_hinges_score) == 75.0
+
+
+@pytest.mark.asyncio
+async def test_admin_laptop_edit_scoped_metrics_leaves_untouched_categories_unchanged(monkeypatch):
+    laptop = _make_sample_laptop("laptop_hp_victus_fa2013dx8")
+    laptop.has_reviews = True
+    laptop.battery_capacity_wh = 52.5
+    laptop.battery_cells = 3
+    laptop.power_adapter_w = 120.0
+    laptop.metrics.upgradeability_score = 94.8
+    laptop.metrics.build_quality_score = 70.0
+    laptop.metrics.build_and_hinges_score = 59.4
+    laptop.metrics.community_nlp_score = 70.11
+
+    fake_session = MagicMock()
+    fake_session.commit = AsyncMock()
+    fake_session.flush = AsyncMock()
+
+    fake_cache = MagicMock()
+    fake_cache.clear_prefix = AsyncMock()
+
+    monkeypatch.setattr(
+        "app.repositories.laptop_repository.LaptopRepository.get_by_canonical_id",
+        AsyncMock(return_value=laptop),
+    )
+
+    service = AdminLaptopEditService(cache=fake_cache)
+    resp = await service.update_laptop_specs(
+        session=fake_session,
+        canonical_id=laptop.canonical_id,
+        request=AdminLaptopUpdateRequest(
+            battery_capacity_wh=70.0,
+            battery_cells=4,
+            power_adapter_w=200.0,
+        ),
+    )
+
+    assert resp.metrics_after.battery_score > resp.metrics_before.battery_score
+    assert resp.metrics_after.mobility_score > resp.metrics_before.mobility_score
+    assert resp.metrics_after.value_score >= resp.metrics_before.value_score
+    assert resp.metrics_after.upgradeability_score == 94.8
+    assert resp.metrics_after.build_quality_score == 70.0
+    assert resp.metrics_delta["upgradeability_score"] == 0.0
+    assert resp.metrics_delta["build_quality_score"] == 0.0
+    assert resp.metrics_delta["cpu_score"] == 0.0
+    assert resp.metrics_delta["gpu_score"] == 0.0
+    assert resp.metrics_delta["display_score"] == 0.0

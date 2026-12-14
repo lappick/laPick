@@ -436,3 +436,131 @@ def compute_metrics_delta(
             deltas[field] = diff
     return deltas
 
+
+_VALUE_SCORE_TRIGGER_METRICS = frozenset(
+    {
+        "cpu_score",
+        "gpu_score",
+        "display_score",
+        "longevity_score",
+        "mobility_score",
+        "build_quality_score",
+        "effective_price_egp",
+        "value_score",
+    }
+)
+
+_ERGONOMICS_FIELDS = frozenset(
+    {
+        "has_backlit_keyboard",
+        "keyboard_backlight_type",
+        "has_fingerprint",
+        "has_copilot_key",
+        "security_features",
+        "speaker_count",
+        "audio_system",
+        "webcam_resolution",
+        "has_ir_camera",
+        "has_privacy_shutter",
+        "release_year",
+    }
+)
+
+_CONNECTIVITY_FIELDS = frozenset(
+    {
+        "wifi",
+        "bluetooth",
+        "has_ethernet",
+        "ethernet_speed",
+        "has_card_reader",
+        "ports",
+    }
+)
+
+_PHYSICAL_FIELDS = frozenset({"weight_kg", "width_mm", "depth_mm", "height_mm"})
+_PRICING_FIELDS = frozenset({"min_price_egp", "max_price_egp", "cheapest_store", "in_stock"})
+_BATTERY_FIELDS = frozenset(
+    {"battery_capacity_wh", "battery_cells", "fast_charging", "usb_c_pd_charging"}
+)
+
+
+def get_affected_metric_columns(edited_fields: Iterable[str]) -> set[str]:
+    """Map edited LaptopConfiguration columns to the exact LaptopMetrics columns they affect."""
+    affected: set[str] = set()
+    for field in edited_fields:
+        if field.startswith("cpu_"):
+            affected.update(
+                {
+                    "cpu_score",
+                    "silicon_index",
+                    "silicon_tier",
+                    "is_copilot_plus_pc",
+                    "power_therm_score",
+                    "delta_p_watts",
+                    "simultaneous_load_w",
+                    "electrical_status",
+                    "battery_score",
+                    "mobility_score",
+                    "estimated_battery_hours",
+                }
+            )
+        elif field.startswith("gpu_"):
+            affected.update(
+                {
+                    "gpu_score",
+                    "gpu_compute_score",
+                    "vram_score",
+                    "silicon_index",
+                    "silicon_tier",
+                    "power_therm_score",
+                    "delta_p_watts",
+                    "simultaneous_load_w",
+                    "electrical_status",
+                }
+            )
+        elif field.startswith(("ram_", "storage_")):
+            affected.update({"upgradeability_score", "longevity_score", "upgradeability_tier"})
+        elif field.startswith("display_"):
+            affected.update(
+                {"display_score", "display_gaming_score", "display_creator_score", "display_tier"}
+            )
+            if field == "display_size_inches":
+                affected.update({"portability_score", "mobility_score", "portability_tier"})
+        elif field in _BATTERY_FIELDS:
+            affected.update({"battery_score", "mobility_score", "estimated_battery_hours"})
+        elif field == "power_adapter_w":
+            affected.update(
+                {"power_therm_score", "delta_p_watts", "simultaneous_load_w", "electrical_status"}
+            )
+        elif field in _PHYSICAL_FIELDS:
+            affected.update({"portability_score", "mobility_score", "portability_tier"})
+        elif field in _ERGONOMICS_FIELDS:
+            affected.add("ergonomics_score")
+            if field == "has_copilot_key":
+                affected.add("is_copilot_plus_pc")
+        elif field in _CONNECTIVITY_FIELDS:
+            affected.add("connectivity_score")
+        elif field in _PRICING_FIELDS:
+            affected.update(
+                {
+                    "effective_price_egp",
+                    "is_recommendable_price",
+                    "in_stock_active",
+                    "pricing_status",
+                    "value_score",
+                }
+            )
+        elif field == "laptop_family":
+            affected.add("build_quality_score")
+    return affected
+
+
+def should_recompute_value_score(
+    edited_fields: Iterable[str],
+    affected_metrics: set[str],
+) -> bool:
+    """Return True if value_score should be recalculated from merged hardware scores and price."""
+    if affected_metrics & _VALUE_SCORE_TRIGGER_METRICS:
+        return True
+    field_set = set(edited_fields)
+    return "ram_capacity_gb" in field_set or "gpu_integrated" in field_set

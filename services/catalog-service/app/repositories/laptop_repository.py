@@ -899,8 +899,12 @@ class LaptopRepository(BaseRepository[LaptopConfiguration]):
         overridden_fields: list[str],
         metrics_data: dict[str, Any],
         timestamp: datetime | None = None,
+        *,
+        affected_metric_columns: set[str] | None = None,
+        recompute_value_score: bool = False,
     ) -> LaptopConfiguration:
-        """Persist validated admin spec/price edits, lock list, and recomputed LaptopMetrics."""
+        """Persist validated admin spec/price edits, lock list, and scoped LaptopMetrics."""
+        from app.domain.pricing import calculate_calibrated_value_score
         from app.repositories.seeder import populate_metrics_from_dict
 
         ts = timestamp or utcnow()
@@ -925,15 +929,65 @@ class LaptopRepository(BaseRepository[LaptopConfiguration]):
         laptop.admin_overridden_fields = list(overridden_fields)
         laptop.updated_at = ts
 
-        if laptop.metrics is None:
-            laptop.metrics = LaptopMetrics(laptop_id=laptop.id)
-            self.session.add(laptop.metrics)
-        populate_metrics_from_dict(
-            laptop.metrics,
-            metrics_data,
-            laptop.id,
-            ts,
-            preserve_existing_reviews=True,
-        )
+        if laptop.metrics is None or affected_metric_columns is None:
+            if laptop.metrics is None:
+                laptop.metrics = LaptopMetrics(laptop_id=laptop.id)
+                self.session.add(laptop.metrics)
+            populate_metrics_from_dict(
+                laptop.metrics,
+                metrics_data,
+                laptop.id,
+                ts,
+                preserve_existing_reviews=True,
+            )
+        else:
+            temp_metrics = LaptopMetrics(laptop_id=laptop.id)
+            populate_metrics_from_dict(
+                temp_metrics,
+                metrics_data,
+                laptop.id,
+                ts,
+                preserve_existing_reviews=True,
+            )
+            for col in affected_metric_columns:
+                if hasattr(temp_metrics, col):
+                    setattr(laptop.metrics, col, getattr(temp_metrics, col))
+            laptop.metrics.updated_at = ts
+
+            if recompute_value_score:
+                ram_cap = float(laptop.ram_capacity_gb or 8)
+                ram_norm = (ram_cap / 32.0 * 100.0) if ram_cap <= 32 else 100.0
+                cpu_s = float(laptop.metrics.cpu_score or 0.0)
+                gpu_s = float(laptop.metrics.gpu_score or 0.0)
+                disp_s = float(laptop.metrics.display_score or 0.0)
+                long_s = float(laptop.metrics.longevity_score or 0.0)
+                mob_s = float(laptop.metrics.mobility_score or 0.0)
+                build_s = float(laptop.metrics.build_quality_score or 0.0)
+                if not bool(laptop.gpu_integrated):
+                    composite_hw = (
+                        0.28 * cpu_s
+                        + 0.32 * gpu_s
+                        + 0.15 * disp_s
+                        + 0.10 * ram_norm
+                        + 0.15 * long_s
+                    )
+                else:
+                    composite_hw = (
+                        0.28 * cpu_s
+                        + 0.30 * mob_s
+                        + 0.22 * disp_s
+                        + 0.10 * ram_norm
+                        + 0.10 * build_s
+                    )
+                eff_price = (
+                    float(laptop.metrics.effective_price_egp)
+                    if laptop.metrics.effective_price_egp is not None
+                    else None
+                )
+                if eff_price and eff_price >= 10000:
+                    laptop.metrics.value_score = calculate_calibrated_value_score(composite_hw, eff_price)
+                else:
+                    laptop.metrics.value_score = 50.0
+
         await self.session.flush()
         return laptop

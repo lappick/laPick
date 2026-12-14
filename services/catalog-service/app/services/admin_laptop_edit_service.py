@@ -12,7 +12,9 @@ from app.domain.admin_laptop_edit import (
     build_metrics_engine_input,
     compute_metrics_delta,
     extract_metrics_snapshot,
+    get_affected_metric_columns,
     merge_admin_overrides,
+    should_recompute_value_score,
     snapshot_laptop_columns,
     validate_editable_updates,
 )
@@ -127,12 +129,16 @@ class AdminLaptopEditService:
             inferred_material_score=inferred_material_score,
         )
         recomputed_metrics = compute_laptop_metrics(engine_input, community_reviews=existing_reviews)
+        affected_columns = get_affected_metric_columns(field_updates.keys())
+        recompute_value = should_recompute_value_score(field_updates.keys(), affected_columns)
 
         await repo.apply_admin_update(
             laptop=laptop,
             field_updates=field_updates,
             overridden_fields=overridden_fields,
             metrics_data=recomputed_metrics,
+            affected_metric_columns=affected_columns,
+            recompute_value_score=recompute_value,
         )
         await session.commit()
         await self._invalidate_catalog_caches()
