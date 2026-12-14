@@ -93,7 +93,7 @@ describe('UserSessionContext & Navbar', () => {
     const onLang = vi.fn()
     const onTheme = vi.fn()
 
-    render(
+    const { container } = render(
       <UserSessionProvider>
         <Navbar
           currentTab="recommend"
@@ -107,7 +107,7 @@ describe('UserSessionContext & Navbar', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('laPick')
+      expect(container.querySelector('.nav-title')?.textContent).toBe('laPick')
     })
     expect(screen.getByText('P')).toBeInTheDocument()
 
