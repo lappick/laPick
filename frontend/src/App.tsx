@@ -15,6 +15,7 @@ import { WishlistToast } from './components/WishlistToast'
 import { FeedbackModal } from './components/FeedbackModal'
 import { ProsConsSuggestionModal } from './components/ProsConsSuggestionModal'
 import { AdminConsoleDrawer } from './components/AdminConsoleDrawer'
+import { AdminEditLaptopModal } from './components/AdminEditLaptopModal'
 import { useUserSession } from './context/UserSessionContext'
 import type { NotificationItem } from './types/users'
 import type {
@@ -86,10 +87,13 @@ export function App() {
   const [compareEntries, setCompareEntries] = useState<CompareEntry[]>([])
   const [compareOpen, setCompareOpen] = useState<boolean>(false)
   const [compareNotice, setCompareNotice] = useState<string | null>(null)
+  const [editingCanonicalId, setEditingCanonicalId] = useState<string | null>(null)
+  const [catalogRefreshNonce, setCatalogRefreshNonce] = useState<number>(0)
 
   const didInitRef = useRef(false)
   const isAr = lang === 'ar'
-  const { openFeedbackModal } = useUserSession()
+  const { openFeedbackModal, user } = useUserSession()
+  const isAdmin = user?.role === 'Admin'
 
   // ── Theme / language document sync ─────────────────────────────────
   const openLaptopByCanonicalId = useCallback(
@@ -575,6 +579,8 @@ export function App() {
                       onSelect={openLaptop}
                       isCompared={compareIds.includes(laptop.canonical_id)}
                       compareDisabled={compareEntries.length >= 3}
+                      isAdmin={isAdmin}
+                      onEditSpecs={setEditingCanonicalId}
                       onToggleCompare={(lap) =>
                         toggleCompare({
                           id: lap.canonical_id,
@@ -611,6 +617,9 @@ export function App() {
             compareIds={compareIds}
             compareDisabled={compareEntries.length >= 3}
             onToggleCompare={toggleCompare}
+            isAdmin={isAdmin}
+            onEditSpecs={setEditingCanonicalId}
+            refreshNonce={catalogRefreshNonce}
           />
         )}
 
@@ -626,7 +635,26 @@ export function App() {
         )}
       </main>
 
-      <LaptopDetailModal laptop={selectedLaptop} onClose={closeLaptop} lang={lang} />
+      <LaptopDetailModal
+        laptop={selectedLaptop}
+        onClose={closeLaptop}
+        lang={lang}
+        isAdmin={isAdmin}
+        onEditSpecs={setEditingCanonicalId}
+        refreshNonce={catalogRefreshNonce}
+      />
+
+      <AdminEditLaptopModal
+        canonicalId={editingCanonicalId}
+        lang={lang}
+        onClose={() => setEditingCanonicalId(null)}
+        onSaved={() => {
+          setCatalogRefreshNonce((n) => n + 1)
+          if (recommendations) {
+            void runRecommendations()
+          }
+        }}
+      />
 
       <CompareBar
         entries={compareEntries}

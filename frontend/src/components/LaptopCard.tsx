@@ -10,6 +10,7 @@ import {
   Scale,
   Check,
   Plus,
+  Pencil,
 } from 'lucide-react'
 import type { RankedLaptop } from '../types/api'
 import {
@@ -35,6 +36,8 @@ interface LaptopCardProps {
   isCompared?: boolean
   compareDisabled?: boolean
   onToggleCompare?: (laptop: RankedLaptop) => void
+  isAdmin?: boolean
+  onEditSpecs?: (canonicalId: string) => void
 }
 
 const egp = (value: number) => value.toLocaleString('en-US')
@@ -46,6 +49,8 @@ export const LaptopCard: React.FC<LaptopCardProps> = ({
   isCompared = false,
   compareDisabled = false,
   onToggleCompare,
+  isAdmin = false,
+  onEditSpecs,
 }) => {
   const isAr = lang === 'ar'
   const { openProsConsModal } = useUserSession()
@@ -477,6 +482,21 @@ export const LaptopCard: React.FC<LaptopCardProps> = ({
             lang={lang}
             className="min-h-[42px]"
           />
+
+          {isAdmin && onEditSpecs && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onEditSpecs(laptop.canonical_id)
+              }}
+              aria-label={isAr ? `تعديل مواصفات ${laptop.laptop_model}` : `Edit specs for ${laptop.laptop_model}`}
+              className="btn btn-secondary btn-sm min-h-[42px] hover:border-[var(--gold)] hover:text-[var(--gold-bright)]"
+            >
+              <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+              <span>{isAr ? 'تعديل المواصفات' : 'Edit Specs'}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>
