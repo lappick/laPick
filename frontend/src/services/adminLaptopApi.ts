@@ -115,12 +115,12 @@ export interface AdminLaptopUpdatePayload {
   ethernet_speed?: string | null
   has_card_reader?: boolean
   operating_system?: string | null
-  ports?: string[]
-  min_price_egp?: number
-  max_price_egp?: number | null
-  cheapest_store?: string
-  in_stock?: boolean
-  unlock_fields?: string[]
+  ports?: string[];
+  min_price_egp?: number;
+  max_price_egp?: number | null;
+  cheapest_store?: string;
+  in_stock?: boolean;
+  unlock_fields?: string[];
 }
 
 export interface AdminLaptopUpdateResponse {
