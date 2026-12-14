@@ -73,9 +73,16 @@ class AdminLaptopEditService:
             request.unlock_fields,
         )
 
-        # Preserve existing community review intelligence during hardware/price rescoring.
+        # Preserve existing community review intelligence only when the laptop actually has reviews.
+        has_real_reviews = laptop.metrics is not None and (
+            bool(getattr(laptop, "has_reviews", False))
+            or (
+                laptop.metrics.community_nlp_score is not None
+                and float(laptop.metrics.community_nlp_score) != 56.0
+            )
+        )
         existing_reviews: dict[str, Any] | None = None
-        if laptop.metrics is not None:
+        if has_real_reviews:
             existing_reviews = {
                 "community_nlp_score": float(laptop.metrics.community_nlp_score)
                 if laptop.metrics.community_nlp_score is not None
@@ -102,11 +109,22 @@ class AdminLaptopEditService:
         ]
 
         prefer_admin_price = "min_price_egp" in field_updates or "min_price_egp" in overridden_fields
+        inferred_material_score: float | None = None
+        if laptop.metrics is not None and laptop.metrics.build_quality_score is not None:
+            if has_real_reviews and laptop.metrics.build_and_hinges_score is not None:
+                inferred_material_score = (
+                    2.0 * float(laptop.metrics.build_quality_score)
+                    - float(laptop.metrics.build_and_hinges_score)
+                )
+            else:
+                inferred_material_score = float(laptop.metrics.build_quality_score)
+
         engine_input = build_metrics_engine_input(
             updated_snapshot,
             offers=offer_dicts or None,
             community_reviews=existing_reviews,
             prefer_snapshot_price=prefer_admin_price,
+            inferred_material_score=inferred_material_score,
         )
         recomputed_metrics = compute_laptop_metrics(engine_input, community_reviews=existing_reviews)
 

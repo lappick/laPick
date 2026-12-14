@@ -213,6 +213,7 @@ def build_metrics_engine_input(
     community_reviews: dict[str, Any] | None = None,
     *,
     prefer_snapshot_price: bool = False,
+    inferred_material_score: float | None = None,
 ) -> dict[str, Any]:
     """Convert flat LaptopConfiguration fields into the nested dictionary expected by compute_laptop_metrics()."""
     min_price = float(snapshot.get("min_price_egp") or 0.0)
@@ -241,6 +242,13 @@ def build_metrics_engine_input(
 
     ram_speed = snapshot.get("ram_speed_mhz")
     speed_str = f"{ram_speed} MT/s" if ram_speed else None
+
+    if inferred_material_score is not None and inferred_material_score >= 80.0:
+        chassis_material: str | None = "Aluminum"
+    elif inferred_material_score is not None and inferred_material_score >= 65.0:
+        chassis_material = "PC-ABS"
+    else:
+        chassis_material = None
 
     payload: dict[str, Any] = {
         "canonical_id": snapshot.get("canonical_id") or "",
@@ -371,6 +379,7 @@ def build_metrics_engine_input(
                 "keyboard_backlight_type": snapshot.get("keyboard_backlight_type"),
                 "has_fingerprint": bool(snapshot.get("has_fingerprint", False)),
                 "has_copilot_key": bool(snapshot.get("has_copilot_key", False)),
+                "chassis_material": chassis_material,
                 "security_features": list(snapshot.get("security_features") or []),
             },
             "audio_webcam": {
@@ -426,3 +435,4 @@ def compute_metrics_delta(
             diff = round(float(a_val) - float(b_val), 2)
             deltas[field] = diff
     return deltas
+
