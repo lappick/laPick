@@ -397,6 +397,7 @@ export interface FullLaptopDetailResponse {
   review_sources?: ReviewSourceDetail[];
   why_recommended_ar: string[];
   why_recommended_en: string[];
+  admin_overridden_fields?: string[];
 }
 
 // =============================================================================
