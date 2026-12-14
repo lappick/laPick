@@ -467,7 +467,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                   type="button"
                   onClick={() => onEditSpecs(laptop.canonical_id)}
                   aria-label={isAr ? 'تعديل المواصفات' : 'Edit Specs'}
-                  title={isAr ? 'تعديل المواصفات وإعادة حساب TOPSIS' : 'Edit Specs & Recompute TOPSIS'}
+                  title={isAr ? 'تعديل المواصفات وإعادة حساب التقييم' : 'Edit Specs & Recalculate Scores'}
                   className="btn btn-secondary btn-sm min-h-[40px] px-2.5 sm:px-3 hover:border-[var(--gold)] hover:text-[var(--gold-bright)]"
                 >
                   <Pencil className="w-3.5 h-3.5" strokeWidth={1.8} />
@@ -804,7 +804,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <span className="ct flex items-center gap-1.5">
                     <Cpu className="w-4 h-4 text-[var(--cyan)]" />
-                    <span>{isAr ? 'المعالج (Processor / CPU)' : 'Processor (CPU)'}</span>
+                    <span>{isAr ? 'المعالج' : 'Processor (CPU)'}</span>
                   </span>
                   {detail?.cpu?.manufacturer && (
                     <span className="cbadge">
@@ -813,32 +813,32 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                   )}
                 </div>
                 <div className="big">
-                  {detail?.cpu?.full_name || detail?.cpu?.model || '-'}
+                  {detail?.cpu?.full_name || detail?.cpu?.model || '—'}
                 </div>
                 <div className="spec-fields">
                   <div>
                     <span className="fl">{isAr ? 'الأنوية والمسارات:' : 'Cores & Threads:'}</span>
                     <span className="fv num">
-                      {detail?.cpu?.cores ?? '-'} Cores • {detail?.cpu?.threads ?? '-'} Threads
+                      {detail?.cpu?.cores ?? '—'} Cores · {detail?.cpu?.threads ?? '—'} Threads
                     </span>
                   </div>
                   <div>
-                    <span className="fl">{isAr ? 'التردد الأقصى (Boost):' : 'Max Boost Clock:'}</span>
+                    <span className="fl">{isAr ? 'التردد الأقصى:' : 'Max Boost Clock:'}</span>
                     <span className="fv num">
-                      {detail?.cpu?.clock_boost_ghz ? `${detail.cpu.clock_boost_ghz} GHz` : '-'}
+                      {detail?.cpu?.clock_boost_ghz ? `${detail.cpu.clock_boost_ghz} GHz` : '—'}
                       {detail?.cpu?.clock_base_ghz ? ` (Base: ${detail.cpu.clock_base_ghz} GHz)` : ''}
                     </span>
                   </div>
                   <div>
-                    <span className="fl">{isAr ? 'الذاكرة المخبأة (Cache):' : 'Cache:'}</span>
+                    <span className="fl">{isAr ? 'الذاكرة المخبأة:' : 'Cache:'}</span>
                     <span className="fv num">
-                      {detail?.cpu?.cache_mb ? `${detail.cpu.cache_mb} MB` : '-'}
+                      {detail?.cpu?.cache_mb ? `${detail.cpu.cache_mb} MB` : '—'}
                     </span>
                   </div>
                   <div>
-                    <span className="fl">{isAr ? 'القدرة الأساسية (TDP):' : 'Base Power (TDP):'}</span>
+                    <span className="fl">{isAr ? 'القدرة الأساسية:' : 'Base Power (TDP):'}</span>
                     <span className="fv num">
-                      {detail?.cpu?.base_power_w ? `${detail.cpu.base_power_w}W` : '-'}
+                      {detail?.cpu?.base_power_w ? `${detail.cpu.base_power_w}W` : '—'}
                     </span>
                   </div>
                   {detail?.cpu?.microarchitecture && (
@@ -861,7 +861,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <span className="ct flex items-center gap-1.5">
                     <Monitor className="w-4 h-4 text-[var(--cyan)]" />
-                    <span>{isAr ? 'كارت الشاشة (Graphics / GPU)' : 'Graphics (GPU)'}</span>
+                    <span>{isAr ? 'كارت الشاشة' : 'Graphics (GPU)'}</span>
                   </span>
                   <span className={`cbadge ${
                     detail?.gpu?.integrated === false
@@ -871,14 +871,14 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                       : '!text-[var(--text-muted)]'
                   }`}>
                     {detail?.gpu?.integrated === true
-                      ? (isAr ? 'مدمج (iGPU)' : 'Integrated iGPU')
+                      ? (isAr ? 'مدمج' : 'Integrated iGPU')
                       : detail?.gpu?.integrated === false
-                      ? (isAr ? 'منفصل (Dedicated dGPU)' : 'Dedicated dGPU')
-                      : '-'}
+                      ? (isAr ? 'منفصل' : 'Dedicated dGPU')
+                      : '—'}
                   </span>
                 </div>
                 <div className="big">
-                  {detail?.gpu?.model || '-'}
+                  {detail?.gpu?.model || '—'}
                 </div>
                 <div className="spec-fields">
                   <div>
@@ -890,13 +890,13 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                         ? isAr
                           ? 'مشتركة'
                           : 'Shared'
-                        : '-'}
+                        : '—'}
                     </span>
                   </div>
                   <div>
-                    <span className="fl">{isAr ? 'قدرة الطاقة (TGP / TDP):' : 'Max Power (TGP):'}</span>
+                    <span className="fl">{isAr ? 'قدرة الطاقة:' : 'Max Power (TGP):'}</span>
                     <span className="fv num">
-                      {detail?.gpu?.tdp_w ? `${detail.gpu.tdp_w}W` : '-'}
+                      {detail?.gpu?.tdp_w ? `${detail.gpu.tdp_w}W` : '—'}
                     </span>
                   </div>
                   {detail?.gpu?.variant && (
@@ -925,28 +925,28 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <span className="ct flex items-center gap-1.5">
                     <MemoryStick className="w-4 h-4 text-[var(--cyan)]" />
-                    <span>{isAr ? 'الذاكرة العشوائية (RAM)' : 'Memory (RAM)'}</span>
+                    <span>{isAr ? 'الذاكرة العشوائية' : 'Memory (RAM)'}</span>
                   </span>
                   <span className="cbadge">
-                    {detail?.memory?.memory_type || '-'}
+                    {detail?.memory?.memory_type || '—'}
                   </span>
                 </div>
                 <div className="big">
                   {detail?.memory?.capacity_gb
                     ? `${detail.memory.capacity_gb}GB ${detail.memory.memory_type || ''}`.trim()
-                    : '-'}
+                    : '—'}
                 </div>
                 <div className="spec-fields">
                   <div>
                     <span className="fl">{isAr ? 'تردد وسرعة الذاكرة:' : 'Memory Speed:'}</span>
-                    <span className="fv num">{detail?.memory?.speed_mhz ? `${detail.memory.speed_mhz} MHz` : '-'}</span>
+                    <span className="fv num">{detail?.memory?.speed_mhz ? `${detail.memory.speed_mhz} MHz` : '—'}</span>
                   </div>
                   <div>
                     <span className="fl">{isAr ? 'المنافذ والترقية:' : 'Slots / Expansion:'}</span>
                     <span className="fv num">
                       {detail?.memory?.is_soldered
-                        ? isAr ? 'ملحومة باللوحة (Soldered)' : 'Soldered On-board'
-                        : detail?.memory?.slot_count ? `${detail.memory.slot_count}x Slots` : '-'}
+                        ? isAr ? 'ملحومة باللوحة' : 'Soldered On-board'
+                        : detail?.memory?.slot_count ? `${detail.memory.slot_count}x Slots` : '—'}
                     </span>
                   </div>
                   {detail?.memory?.max_supported_gb && (
@@ -969,26 +969,26 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <span className="ct flex items-center gap-1.5">
                     <HardDrive className="w-4 h-4 text-[var(--cyan)]" />
-                    <span>{isAr ? 'وحدة التخزين (Storage / SSD)' : 'Storage (SSD)'}</span>
+                    <span>{isAr ? 'وحدة التخزين' : 'Storage (SSD)'}</span>
                   </span>
                   <span className="cbadge">
-                    {detail?.storage?.storage_type || '-'}
+                    {detail?.storage?.storage_type || '—'}
                   </span>
                 </div>
                 <div className="big">
                   {detail?.storage?.capacity_gb
                     ? `${detail.storage.capacity_gb}GB ${detail.storage.storage_type || 'SSD'}`
-                    : '-'}
+                    : '—'}
                 </div>
                 <div className="spec-fields">
                   <div>
                     <span className="fl">{isAr ? 'واجهة التوصيل:' : 'Interface:'}</span>
-                    <span className="fv num">{detail?.storage?.interface || '-'}</span>
+                    <span className="fv num">{detail?.storage?.interface || '—'}</span>
                   </div>
                   <div>
                     <span className="fl">{isAr ? 'منافذ M.2 الإضافية:' : 'M.2 Expansion Slots:'}</span>
                     <span className="fv num">
-                      {detail?.storage?.slot_count ? `${detail.storage.slot_count}x M.2 Slots` : '-'}
+                      {detail?.storage?.slot_count ? `${detail.storage.slot_count}x M.2 Slots` : '—'}
                     </span>
                   </div>
                 </div>
@@ -999,36 +999,36 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <span className="ct flex items-center gap-1.5">
                     <Maximize2 className="w-4 h-4 text-[var(--cyan)]" />
-                    <span>{isAr ? 'الشاشة والعرض (Display)' : 'Display'}</span>
+                    <span>{isAr ? 'الشاشة والعرض' : 'Display'}</span>
                   </span>
                   <span className="cbadge">
-                    {detail?.display?.refresh_rate_hz ? `${detail.display.refresh_rate_hz}Hz` : '-'}
+                    {detail?.display?.refresh_rate_hz ? `${detail.display.refresh_rate_hz}Hz` : '—'}
                   </span>
                 </div>
                 <div className="big">
                   {`${detail?.display?.size_inches ? `${detail.display.size_inches}"` : ''} ${
                     detail?.display?.resolution || ''
-                  } (${detail?.display?.panel_type || '-'})`.trim()}
+                  } (${detail?.display?.panel_type || '—'})`.trim()}
                 </div>
                 <div className="spec-fields">
                   <div>
                     <span className="fl">{isAr ? 'النسبة والسطوع:' : 'Aspect Ratio & Nits:'}</span>
                     <span className="fv num">
-                      {detail?.display?.aspect_ratio || '-'} •{' '}
+                      {detail?.display?.aspect_ratio || '—'} ·{' '}
                       {detail?.display?.brightness_nits
                         ? `${detail.display.brightness_nits} nits`
-                        : '-'}
+                        : '—'}
                     </span>
                   </div>
                   <div>
                     <span className="fl">{isAr ? 'دقة الألوان واللمس:' : 'Color Gamut & Touch:'}</span>
                     <span className="fv num">
-                      {detail?.display?.color_gamut || '-'} •{' '}
+                      {detail?.display?.color_gamut || '—'} ·{' '}
                       {detail?.display?.touchscreen === true
                         ? isAr ? 'تدعم اللمس' : 'Touchscreen'
                         : detail?.display?.touchscreen === false
                         ? isAr ? 'غير لمسية' : 'Non-touch'
-                        : '-'}
+                        : '—'}
                     </span>
                   </div>
                   {detail?.display?.hdr && (
@@ -1051,7 +1051,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <span className="ct flex items-center gap-1.5">
                     <BatteryCharging className="w-4 h-4 text-[var(--cyan)]" />
-                    <span>{isAr ? 'البطارية والشاحن (Battery & Power)' : 'Power & Battery'}</span>
+                    <span>{isAr ? 'البطارية والشاحن' : 'Power & Battery'}</span>
                   </span>
                   {detail?.power_battery?.usb_c_pd_charging && (
                     <span className="cbadge text-[var(--cyan)] border-[var(--cyan)]">
@@ -1062,12 +1062,12 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="big">
                   {detail?.power_battery?.battery_capacity_wh
                     ? `${detail.power_battery.battery_capacity_wh} Wh`
-                    : '-'}
+                    : '—'}
                 </div>
                 <div className="spec-fields">
                   <div>
                     <span className="fl">{isAr ? 'قدرة الشاحن الأصلي:' : 'Adapter Wattage:'}</span>
-                    <span className="fv num">{detail?.power_battery?.power_adapter_w ? `${detail.power_battery.power_adapter_w}W` : '-'}</span>
+                    <span className="fv num">{detail?.power_battery?.power_adapter_w ? `${detail.power_battery.power_adapter_w}W` : '—'}</span>
                   </div>
                   <div>
                     <span className="fl">{isAr ? 'شحن تايب سي والشحن السريع:' : 'USB-C PD & Fast Charge:'}</span>
@@ -1076,7 +1076,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                         ? isAr ? 'يدعم USB-C PD' : 'USB-C PD Supported'
                         : detail?.power_battery?.usb_c_pd_charging === false
                         ? isAr ? 'منفذ مخصص' : 'Dedicated Port'
-                        : '-'}
+                        : '—'}
                     </span>
                   </div>
                   {detail?.power_battery?.battery_cells && (
@@ -1114,14 +1114,14 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                       : `Backlit Keyboard${detail.build_security.keyboard_backlight_type ? ` (${detail.build_security.keyboard_backlight_type})` : ''}`
                     : detail?.build_security?.has_backlit_keyboard === false
                     ? isAr ? 'كيبورد قياسي' : 'Standard Keyboard'
-                    : '-'}
-                  {detail?.build_security?.has_fingerprint ? (isAr ? ' • بصمة إصبع' : ' • Fingerprint Reader') : ''}
-                  {detail?.build_security?.has_copilot_key ? (isAr ? ' • زر Copilot للذكاء الاصطناعي' : ' • Copilot AI Key') : ''}
+                    : '—'}
+                  {detail?.build_security?.has_fingerprint ? (isAr ? ' · بصمة إصبع' : ' · Fingerprint Reader') : ''}
+                  {detail?.build_security?.has_copilot_key ? (isAr ? ' · زر Copilot للذكاء الاصطناعي' : ' · Copilot AI Key') : ''}
                 </div>
                 <div className="spec-fields">
                   <div>
                     <span className="fl">{isAr ? 'الوزن الصافي:' : 'Chassis Weight:'}</span>
-                    <span className="fv num">{detail?.physical?.weight_kg ? `${detail.physical.weight_kg} kg` : '-'}</span>
+                    <span className="fv num">{detail?.physical?.weight_kg ? `${detail.physical.weight_kg} kg` : '—'}</span>
                   </div>
                   <div>
                     <span className="fl">{isAr ? 'الأبعاد بالملم (عرض×عمق×سمك):' : 'Dimensions (W x D x H):'}</span>
@@ -1130,7 +1130,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                         ? `${detail.physical.width_mm} × ${detail.physical.depth_mm}${
                             detail.physical.height_mm ? ` × ${detail.physical.height_mm}` : ''
                           } mm`
-                        : '-'}
+                        : '—'}
                     </span>
                   </div>
                 </div>
@@ -1144,15 +1144,15 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                     <span>{isAr ? 'الصوت، الكاميرا والشبكات' : 'Audio, Webcam & Network'}</span>
                   </span>
                   <span className="cbadge">
-                    {detail?.connectivity_os?.wifi || '-'}
+                    {detail?.connectivity_os?.wifi || '—'}
                   </span>
                 </div>
                 <div className="text-[var(--text-primary)] font-medium text-[13px] leading-relaxed">
                   {detail?.audio_webcam?.webcam_resolution
                     ? `${detail.audio_webcam.webcam_resolution} Webcam`
-                    : '-'}
-                  {detail?.audio_webcam?.has_privacy_shutter ? (isAr ? ' • غالق خصوصية' : ' • Privacy Shutter') : ''}
-                  {detail?.audio_webcam?.has_ir_camera ? (isAr ? ' • كاميرا IR Windows Hello' : ' • IR Windows Hello') : ''}
+                    : '—'}
+                  {detail?.audio_webcam?.has_privacy_shutter ? (isAr ? ' · غالق خصوصية' : ' · Privacy Shutter') : ''}
+                  {detail?.audio_webcam?.has_ir_camera ? (isAr ? ' · كاميرا IR Windows Hello' : ' · IR Windows Hello') : ''}
                 </div>
                 <div className="spec-fields">
                   <div>
@@ -1160,16 +1160,16 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                     <span className="fv num">
                       {detail?.audio_webcam?.speaker_count
                         ? `${detail.audio_webcam.speaker_count}x Stereo`
-                        : '-'}
+                        : '—'}
                       {detail?.audio_webcam?.audio_system ? ` (${detail.audio_webcam.audio_system})` : ''}
                     </span>
                   </div>
                   <div>
                     <span className="fl">{isAr ? 'بلوتوث ومنفذ إيثرنت:' : 'Bluetooth & Ethernet:'}</span>
                     <span className="fv num">
-                      {detail?.connectivity_os?.bluetooth || '-'}
+                      {detail?.connectivity_os?.bluetooth || '—'}
                       {detail?.connectivity_os?.has_ethernet === true
-                        ? ` • RJ-45${
+                        ? ` · RJ-45${
                             detail.connectivity_os.ethernet_speed
                               ? ` (${detail.connectivity_os.ethernet_speed})`
                               : ''
@@ -1193,7 +1193,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
                 <div className="chead">
                   <Layers className="w-4 h-4 text-[var(--cyan)]" strokeWidth={1.8} />
                   <span className="ct">
-                    {isAr ? 'المنافذ والتوصيل (I/O Ports)' : 'Available I/O Ports'}
+                    {isAr ? 'المنافذ والتوصيل' : 'Available I/O Ports'}
                   </span>
                   <span className="cbadge">{detail.connectivity_os.ports.length}</span>
                 </div>
