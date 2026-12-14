@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import setup_exception_handlers
 from app.api.middlewares import CorrelationIdMiddleware, IdempotencyMiddleware, ResponseCacheMiddleware
+from app.api.routes.admin_laptops import router as admin_laptops_router
 from app.api.routes.catalog import router as catalog_router
 from app.api.routes.health import router as health_router
 from app.api.routes.recommendations import router as recommendations_router
@@ -118,7 +119,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Content-Type", "X-Recommend-Token", "X-Correlation-ID", "Authorization", "X-API-Key", "Idempotency-Key"],
     expose_headers=["X-Cache", "X-Correlation-ID", "Idempotency-Replayed"],
 )
@@ -128,6 +129,7 @@ app.include_router(health_router)
 app.include_router(scraping_router, prefix=settings.api_prefix)
 app.include_router(recommendations_router, prefix=settings.api_prefix)
 app.include_router(catalog_router, prefix=settings.api_prefix)
+app.include_router(admin_laptops_router, prefix=settings.api_prefix)
 app.include_router(share_router)
 app.include_router(share_router, prefix=settings.api_prefix, include_in_schema=False)
 

@@ -370,6 +370,9 @@ class FullLaptopDetailResponse(BaseModel):
     why_recommended_ar: list[str] = Field(default_factory=list)
     why_recommended_en: list[str] = Field(default_factory=list)
 
+    # Fields manually edited and locked by an admin against scraper overwrites
+    admin_overridden_fields: list[str] = Field(default_factory=list)
+
 
 # =============================================================================
 # Multi-Store Price History (Time-Series Telemetry)

@@ -158,6 +158,11 @@ class LaptopConfiguration(Base):
     cons_en: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
     cons_ar: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default="{}")
 
+    # Admin curation locks (field names manually edited by an admin; preserved across scrapes)
+    admin_overridden_fields: Mapped[list[str]] = mapped_column(
+        ARRAY(String(64)), default=list, server_default="{}", nullable=False
+    )
+
     # DB Metadata Timestamps
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

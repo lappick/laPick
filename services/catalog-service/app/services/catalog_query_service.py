@@ -845,6 +845,7 @@ class CatalogQueryService:
         return FullLaptopDetailResponse(
             id=str(laptop.id),
             canonical_id=laptop.canonical_id,
+            admin_overridden_fields=list(getattr(laptop, "admin_overridden_fields", None) or []),
             mpn=laptop.mpn,
             brand=laptop.brand,
             laptop_family=laptop.laptop_family,

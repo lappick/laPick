@@ -891,3 +891,49 @@ class LaptopRepository(BaseRepository[LaptopConfiguration]):
 
         await self.session.flush()
         return updated_count
+
+    async def apply_admin_update(
+        self,
+        laptop: LaptopConfiguration,
+        field_updates: Mapping[str, Any],
+        overridden_fields: list[str],
+        metrics_data: dict[str, Any],
+        timestamp: datetime | None = None,
+    ) -> LaptopConfiguration:
+        """Persist validated admin spec/price edits, lock list, and recomputed LaptopMetrics."""
+        from app.repositories.seeder import populate_metrics_from_dict
+
+        ts = timestamp or utcnow()
+        if "min_price_egp" in field_updates:
+            new_min = float(field_updates["min_price_egp"])
+            old_min = float(laptop.min_price_egp) if laptop.min_price_egp is not None else None
+            if old_min is None or abs(old_min - new_min) > 0.01:
+                if old_min is not None:
+                    laptop.previous_min_price_egp = laptop.min_price_egp
+                laptop.price_updated_at = ts
+
+        for field_name, field_value in field_updates.items():
+            setattr(laptop, field_name, field_value)
+
+        if (
+            ("min_price_egp" in field_updates or "max_price_egp" in field_updates)
+            and laptop.min_price_egp is not None
+            and laptop.max_price_egp is not None
+        ):
+            laptop.price_spread_egp = max(0.0, float(laptop.max_price_egp) - float(laptop.min_price_egp))
+
+        laptop.admin_overridden_fields = list(overridden_fields)
+        laptop.updated_at = ts
+
+        if laptop.metrics is None:
+            laptop.metrics = LaptopMetrics(laptop_id=laptop.id)
+            self.session.add(laptop.metrics)
+        populate_metrics_from_dict(
+            laptop.metrics,
+            metrics_data,
+            laptop.id,
+            ts,
+            preserve_existing_reviews=True,
+        )
+        await self.session.flush()
+        return laptop

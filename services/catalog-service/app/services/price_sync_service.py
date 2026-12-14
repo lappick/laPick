@@ -215,20 +215,28 @@ class PriceSyncService:
             if not rollup:
                 continue
 
+            overridden = set(getattr(laptop, "admin_overridden_fields", None) or ())
             # Price & stock change detection on canonical model level
             current_min_price = float(laptop.min_price_egp) if laptop.min_price_egp is not None else None
+            effective_rollup_min_price = (
+                current_min_price
+                if "min_price_egp" in overridden and current_min_price is not None
+                else rollup.min_price_egp
+            )
             previous_in_stock = bool(laptop.in_stock)
             price_changed = (
-                current_min_price is not None
+                "min_price_egp" not in overridden
+                and current_min_price is not None
                 and self.domain.has_significant_price_change(current_min_price, rollup.min_price_egp)
             )
-            stock_changed = previous_in_stock != rollup.in_stock
+            stock_changed = "in_stock" not in overridden and previous_in_stock != rollup.in_stock
 
-            if current_min_price is None:
-                laptop.price_updated_at = utcnow()
-            elif price_changed:
-                laptop.previous_min_price_egp = laptop.min_price_egp
-                laptop.price_updated_at = utcnow()
+            if "min_price_egp" not in overridden:
+                if current_min_price is None:
+                    laptop.price_updated_at = utcnow()
+                elif price_changed:
+                    laptop.previous_min_price_egp = laptop.min_price_egp
+                    laptop.price_updated_at = utcnow()
 
             canonical_id = getattr(laptop, "canonical_id", None)
             if canonical_id and (price_changed or stock_changed):
@@ -253,11 +261,15 @@ class PriceSyncService:
                     )
                 )
 
-            laptop.min_price_egp = rollup.min_price_egp
-            laptop.max_price_egp = rollup.max_price_egp
-            laptop.cheapest_store = rollup.cheapest_store
+            if "min_price_egp" not in overridden:
+                laptop.min_price_egp = rollup.min_price_egp
+            if "max_price_egp" not in overridden:
+                laptop.max_price_egp = rollup.max_price_egp
+            if "cheapest_store" not in overridden:
+                laptop.cheapest_store = rollup.cheapest_store
             laptop.price_spread_egp = rollup.price_spread_egp
-            laptop.in_stock = rollup.in_stock
+            if "in_stock" not in overridden:
+                laptop.in_stock = rollup.in_stock
             laptop.available_stores = rollup.available_stores
             laptop.stores_count = len(rollup.available_stores)
             laptop.price_checked_at = utcnow()
@@ -268,7 +280,7 @@ class PriceSyncService:
             metrics = await laptop_repo.get_metrics_by_laptop_id(laptop_id)
             if metrics:
                 metrics_recalc = self.domain.recalculate_value_score(
-                    min_price_egp=rollup.min_price_egp,
+                    min_price_egp=effective_rollup_min_price,
                     cpu_score=float(metrics.cpu_score),
                     gpu_score=float(metrics.gpu_score),
                     display_score=float(metrics.display_score),
@@ -277,7 +289,7 @@ class PriceSyncService:
                 )
 
                 metrics.effective_price_egp = metrics_recalc.effective_price_egp
-                metrics.in_stock_active = rollup.in_stock
+                metrics.in_stock_active = bool(laptop.in_stock)
                 metrics.value_score = metrics_recalc.value_score
                 metrics.pricing_status = metrics_recalc.pricing_status
                 metrics.updated_at = utcnow()
