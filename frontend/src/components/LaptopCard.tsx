@@ -116,20 +116,14 @@ export const LaptopCard: React.FC<LaptopCardProps> = ({
           />
         </div>
 
-        <div className="min-w-0 space-y-2.5">
+        <div className="min-w-0 space-y-2">
           {quickSpecs.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5 min-w-0">
-              {quickSpecs.map((chip) => (
-                <span
-                  key={chip}
-                  dir="ltr"
-                  title={chip}
-                  className="inline-flex items-center max-w-full truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] px-2 py-1 text-[11.5px] font-mono tabular-nums text-[var(--text-secondary)]"
-                >
-                  {chip}
-                </span>
-              ))}
-            </div>
+            <p
+              dir="ltr"
+              className="font-mono text-[12px] tabular-nums text-[var(--text-secondary)] leading-relaxed text-start"
+            >
+              {quickSpecs.join(' · ')}
+            </p>
           ) : (
             <p dir="auto" className="text-[13px] leading-[1.6] text-[var(--text-secondary)] line-clamp-2">
               {laptop.title}
@@ -151,7 +145,7 @@ export const LaptopCard: React.FC<LaptopCardProps> = ({
       )}
 
       {/* Price & savings */}
-      <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-input)] px-3.5 py-3 space-y-2">
+      <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
           <div>
             <div className="micro">
@@ -320,12 +314,7 @@ export const LaptopCard: React.FC<LaptopCardProps> = ({
 
       {/* Honest tradeoffs */}
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11.5px] text-[var(--text-secondary)]">
-            {isAr
-              ? 'هل تمتلك هذا الجهاز؟ شارك ميزة أو عيباً من تجربتك لمساعدة المشترين.'
-              : 'Own this laptop? Help buyers by sharing a real-world pro or con.'}
-          </p>
+        <div className="flex items-center justify-end">
           <button
             type="button"
             onClick={() =>
@@ -342,7 +331,7 @@ export const LaptopCard: React.FC<LaptopCardProps> = ({
                 'submit',
               )
             }
-              className="btn btn-secondary btn-sm min-h-[40px] px-3 text-[12px] inline-flex items-center gap-1 shrink-0"
+            className="btn-ghost inline-flex items-center gap-1 min-h-[36px] px-2.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--gold-bright)] shrink-0"
           >
             <Plus className="w-3.5 h-3.5 text-[var(--gold)]" strokeWidth={2.2} />
             <span>{isAr ? 'أضف ميزة أو عيب' : 'Add Pros / Cons'}</span>

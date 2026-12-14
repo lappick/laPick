@@ -907,7 +907,6 @@
     align-items: flex-start;
     background: var(--success-dim);
     border: 1px solid var(--border-subtle);
-    border-inline-start: 3px solid var(--success);
     border-radius: 10px;
     padding: 12px 16px;
     font-size: 13px;
@@ -929,14 +928,14 @@
   }
   .status-banner.is-warning {
     background: var(--warning-dim);
-    border-inline-start-color: var(--warning);
+    border-color: rgba(251, 191, 36, 0.32);
   }
   .status-banner.is-warning .sdot {
     background: var(--warning);
   }
   .status-banner.is-info {
     background: var(--cyan-dim);
-    border-inline-start-color: var(--cyan);
+    border-color: rgba(34, 211, 238, 0.28);
   }
   .status-banner.is-info .sdot {
     background: var(--cyan);
@@ -1177,7 +1176,6 @@
   .tier {
     background: var(--bg-raised);
     border: 1px solid var(--border-subtle);
-    border-inline-start: 3px solid var(--key);
     border-radius: 12px;
     padding: 16px;
     display: flex;
@@ -1974,7 +1972,7 @@
     animation: wl-btn-flash 650ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .wl-heart-pop {
-    animation: wl-heart-pop 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: wl-heart-pop 560ms cubic-bezier(0.16, 1, 0.3, 1);
   }
   .wl-ring-burst {
     position: absolute;

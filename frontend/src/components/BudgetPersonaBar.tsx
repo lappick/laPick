@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
-  ShieldCheck,
   Search,
 } from 'lucide-react'
 import type { MetricFilterKey, PersonaType } from '../types/api'
@@ -92,16 +91,6 @@ export const BudgetPersonaBar: React.FC<BudgetPersonaBarProps> = ({
 
   return (
     <div className="panel space-y-6" id="guided-finder">
-      {/* Independence trust strip */}
-      <div className="flex items-start gap-2.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--success-dim)] px-3.5 py-2.5 text-[12.5px] leading-[1.6] text-[var(--text-secondary)]">
-        <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[var(--success)]" strokeWidth={1.8} />
-        <p dir="auto">
-          {isAr
-            ? 'مستقل 100% — لا نحصل على عمولات من المتاجر · هدفنا تختار الصح بأقل سعر'
-            : '100% independent — we take no store commissions. Our only goal is the right laptop at the lowest price.'}
-        </p>
-      </div>
-
       {/* Step 1 — Budget */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -216,7 +205,7 @@ export const BudgetPersonaBar: React.FC<BudgetPersonaBarProps> = ({
               </div>
 
               {activeCategory.subOptions.length > 0 && (
-                <div className="rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-input)] p-3 space-y-2">
+                <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
                       {isAr ? 'تخصص الاستخدام:' : 'Specialize your focus:'}
