@@ -60,3 +60,10 @@ TestResults/
 *.suo
 *.userprefs
 nginx/certs/
+
+# Impeccable local skills & hooks
+.impeccable/
+.agents/
+.agent/skills/impeccable/
+.github/hooks/
+.github/agents/
