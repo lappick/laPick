@@ -28,6 +28,7 @@ import {
   Play,
   Flag,
   Plus,
+  Pencil,
 } from 'lucide-react'
 import type {
   FullLaptopDetailResponse,
@@ -59,6 +60,9 @@ interface LaptopDetailModalProps {
   laptop: RankedLaptop | CatalogListItem | null
   onClose: () => void
   lang: 'ar' | 'en'
+  isAdmin?: boolean
+  onEditSpecs?: (canonicalId: string) => void
+  refreshNonce?: number
 }
 
 function formatVerificationTime(isoStr: string | null | undefined, isAr: boolean): string {
@@ -294,6 +298,9 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
   laptop,
   onClose,
   lang,
+  isAdmin = false,
+  onEditSpecs,
+  refreshNonce = 0,
 }) => {
   const isAr = lang === 'ar'
   const { openFeedbackModal, openProsConsModal } = useUserSession()
@@ -335,7 +342,7 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
     return () => {
       cancelled = true
     }
-  }, [laptopId])
+  }, [laptopId, refreshNonce])
 
   useEffect(() => {
     if (!laptopId) return
@@ -455,6 +462,18 @@ export const LaptopDetailModal: React.FC<LaptopDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {isAdmin && onEditSpecs && (
+                <button
+                  type="button"
+                  onClick={() => onEditSpecs(laptop.canonical_id)}
+                  aria-label={isAr ? 'تعديل المواصفات' : 'Edit Specs'}
+                  title={isAr ? 'تعديل المواصفات وإعادة حساب TOPSIS' : 'Edit Specs & Recompute TOPSIS'}
+                  className="btn btn-secondary btn-sm min-h-[40px] px-2.5 sm:px-3 hover:border-[var(--gold)] hover:text-[var(--gold-bright)]"
+                >
+                  <Pencil className="w-3.5 h-3.5" strokeWidth={1.8} />
+                  <span className="hidden sm:inline">{isAr ? 'تعديل المواصفات' : 'Edit Specs'}</span>
+                </button>
+              )}
               <WishlistButton
                 canonicalId={laptop.canonical_id}
                 titleSnapshot={formatShortLaptopName(

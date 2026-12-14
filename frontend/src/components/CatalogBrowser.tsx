@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   Check,
   Scale,
+  Pencil,
 } from 'lucide-react'
 import type { CatalogListItem, CatalogListResponse, MetricFilterKey } from '../types/api'
 import type { CompareEntry } from '../types/compare'
@@ -33,6 +34,9 @@ interface CatalogBrowserProps {
   compareIds?: string[]
   compareDisabled?: boolean
   onToggleCompare?: (entry: CompareEntry) => void
+  isAdmin?: boolean
+  onEditSpecs?: (canonicalId: string) => void
+  refreshNonce?: number
 }
 
 const BRANDS = ['All', 'Lenovo', 'ASUS', 'HP', 'Dell', 'Acer', 'MSI', 'Gigabyte']
@@ -44,6 +48,9 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   compareIds = [],
   compareDisabled = false,
   onToggleCompare,
+  isAdmin = false,
+  onEditSpecs,
+  refreshNonce = 0,
 }) => {
   const isAr = lang === 'ar'
   const [data, setData] = useState<CatalogListResponse | null>(null)
@@ -126,7 +133,7 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
 
   useEffect(() => {
     loadLaptops()
-  }, [brand, debouncedSearch, inStockOnly, currentCursor, direction, debouncedMetricFilters])
+  }, [brand, debouncedSearch, inStockOnly, currentCursor, direction, debouncedMetricFilters, refreshNonce])
 
   const handleClearSearch = () => {
     setSearchTerm('')
@@ -508,6 +515,22 @@ export const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
                     lang={lang}
                     compact
                   />
+
+                  {isAdmin && onEditSpecs && (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onEditSpecs(item.canonical_id)
+                      }}
+                      aria-label={isAr ? `تعديل مواصفات ${item.laptop_model}` : `Edit specs for ${item.laptop_model}`}
+                      title={isAr ? 'تعديل المواصفات والسعر' : 'Edit Specs & Price'}
+                      className="inline-flex items-center justify-center gap-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--gold)] hover:text-[var(--gold-bright)] transition-colors min-h-[40px]"
+                    >
+                      <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+                      <span className="hidden sm:inline">{isAr ? 'تعديل' : 'Edit'}</span>
+                    </button>
+                  )}
                 </div>
               </article>
             )

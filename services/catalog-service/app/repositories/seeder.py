@@ -18,6 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.common.review_text import align_bilingual_lists
+from app.domain.admin_laptop_edit import (
+    build_metrics_engine_input,
+    restore_locked_columns,
+    snapshot_laptop_columns,
+)
 from app.domain.reviews import ChassisKeyExtractor
 from app.models.base import utcnow
 from app.models.laptop import LaptopConfiguration
@@ -259,14 +264,26 @@ class CatalogSeederRepository(BaseRepository[LaptopConfiguration]):
 
             if existing_laptop is not None:
                 target_laptop = existing_laptop
+                overridden_fields = list(getattr(target_laptop, "admin_overridden_fields", None) or [])
+                locked_snapshot = snapshot_laptop_columns(target_laptop) if overridden_fields else {}
+                previous_price_before_populate = target_laptop.min_price_egp
+                previous_prev_price = target_laptop.previous_min_price_egp
+                previous_price_updated_at = target_laptop.price_updated_at
                 new_min_price = _safe_float(item.get("min_price_egp"), default=0.0) or 0.0
                 if (
-                    target_laptop.min_price_egp is not None
+                    "min_price_egp" not in overridden_fields
+                    and target_laptop.min_price_egp is not None
                     and abs(float(target_laptop.min_price_egp) - new_min_price) > 0.01
                 ):
                     target_laptop.previous_min_price_egp = target_laptop.min_price_egp
                     target_laptop.price_updated_at = now
                 self._populate_laptop_fields(target_laptop, item, now)
+                if overridden_fields:
+                    restore_locked_columns(target_laptop, locked_snapshot, overridden_fields)
+                    if "min_price_egp" in overridden_fields:
+                        target_laptop.min_price_egp = previous_price_before_populate
+                        target_laptop.previous_min_price_egp = previous_prev_price
+                        target_laptop.price_updated_at = previous_price_updated_at
                 updated_laptops_count += 1
                 existing_by_canonical[target_laptop.canonical_id] = target_laptop
                 if target_laptop.mpn:
@@ -348,11 +365,48 @@ class CatalogSeederRepository(BaseRepository[LaptopConfiguration]):
                     # Seed the initial history point for this newly discovered offer.
                     pending_history.append((new_offer, new_offer.scraped_at or now))
 
-            # Step 5: Upsert metrics
+            # Step 5: Upsert metrics (recomputing when admin-locked fields modified the merged specs)
+            overridden_after_populate = list(getattr(target_laptop, "admin_overridden_fields", None) or [])
             metrics_data = item.get("derived_metrics") or item.get("hardware_metrics")
+            preserve_aspects = False
+            if overridden_after_populate:
+                from app.services.metrics_engine import compute_laptop_metrics
+
+                existing_reviews = (
+                    dict(metrics_data.get("community_reviews"))
+                    if isinstance(metrics_data, dict) and isinstance(metrics_data.get("community_reviews"), dict)
+                    else None
+                )
+                if not existing_reviews and target_laptop.metrics is not None:
+                    existing_reviews = {
+                        "community_nlp_score": float(target_laptop.metrics.community_nlp_score),
+                        "aspect_scores": {
+                            "thermals_score": float(target_laptop.metrics.thermals_score),
+                            "acoustics_score": float(target_laptop.metrics.acoustics_score),
+                            "build_and_hinges_score": float(target_laptop.metrics.build_and_hinges_score),
+                            "keyboard_and_trackpad_score": float(target_laptop.metrics.keyboard_and_trackpad_score),
+                            "real_battery_and_reliability_score": float(
+                                target_laptop.metrics.real_battery_and_reliability_score
+                            ),
+                        },
+                    }
+                engine_input = build_metrics_engine_input(
+                    snapshot_laptop_columns(target_laptop),
+                    offers=list(offers_data) if offers_data else None,
+                    community_reviews=existing_reviews,
+                    prefer_snapshot_price="min_price_egp" in overridden_after_populate,
+                )
+                metrics_data = compute_laptop_metrics(engine_input, community_reviews=existing_reviews)
+                preserve_aspects = target_laptop.metrics is not None
             if metrics_data and isinstance(metrics_data, dict):
                 if target_laptop.metrics is not None:
-                    self._populate_metrics_fields(target_laptop.metrics, metrics_data, target_laptop.id, now)
+                    self._populate_metrics_fields(
+                        target_laptop.metrics,
+                        metrics_data,
+                        target_laptop.id,
+                        now,
+                        preserve_existing_reviews=preserve_aspects,
+                    )
                     updated_metrics_count += 1
                 else:
                     new_metrics = LaptopMetrics(laptop_id=target_laptop.id)
@@ -648,134 +702,159 @@ class CatalogSeederRepository(BaseRepository[LaptopConfiguration]):
         item: dict[str, Any],
         laptop_id: uuid.UUID,
         now: datetime,
+        *,
+        preserve_existing_reviews: bool = False,
     ) -> None:
         """Populate or update all normalized 1:1 hardware performance scores and TOPSIS inputs."""
-        metrics.laptop_id = laptop_id
-        topsis: dict[str, Any] = item.get("topsis_inputs") or {}
-        silicon: dict[str, Any] = item.get("silicon") or {}
-        power: dict[str, Any] = item.get("power") or {}
-        disp: dict[str, Any] = item.get("display") or {}
-        mob: dict[str, Any] = item.get("mobility") or {}
-        longv: dict[str, Any] = item.get("longevity") or {}
-        econ: dict[str, Any] = item.get("economics") or {}
-        community_reviews: dict[str, Any] = item.get("community_reviews") or {}
-        if not isinstance(community_reviews, dict):
-            community_reviews = {}
-        aspect_scores: dict[str, Any] = community_reviews.get("aspect_scores") or {}
-        if not isinstance(aspect_scores, dict):
-            aspect_scores = {}
+        populate_metrics_from_dict(
+            metrics,
+            item,
+            laptop_id,
+            now,
+            preserve_existing_reviews=preserve_existing_reviews,
+        )
 
-        # 11 Flat TOPSIS Float Scores + 8 Decoupled Criteria (0.00 to 100.00)
-        metrics.cpu_score = (
-            _safe_float(topsis.get("cpu_score") or silicon.get("effective_cpu_score"), default=0.0) or 0.0
+
+def populate_metrics_from_dict(
+    metrics: LaptopMetrics,
+    item: dict[str, Any],
+    laptop_id: uuid.UUID,
+    now: datetime,
+    *,
+    preserve_existing_reviews: bool = False,
+) -> None:
+    """Populate or update all normalized 1:1 hardware performance scores and TOPSIS inputs."""
+    metrics.laptop_id = laptop_id
+    topsis: dict[str, Any] = item.get("topsis_inputs") or {}
+    silicon: dict[str, Any] = item.get("silicon") or {}
+    power: dict[str, Any] = item.get("power") or {}
+    disp: dict[str, Any] = item.get("display") or {}
+    mob: dict[str, Any] = item.get("mobility") or {}
+    longv: dict[str, Any] = item.get("longevity") or {}
+    econ: dict[str, Any] = item.get("economics") or {}
+    community_reviews: dict[str, Any] = item.get("community_reviews") or {}
+    if not isinstance(community_reviews, dict):
+        community_reviews = {}
+    aspect_scores: dict[str, Any] = community_reviews.get("aspect_scores") or {}
+    if not isinstance(aspect_scores, dict):
+        aspect_scores = {}
+
+    # 11 Flat TOPSIS Float Scores + 8 Decoupled Criteria (0.00 to 100.00)
+    metrics.cpu_score = (
+        _safe_float(topsis.get("cpu_score") or silicon.get("effective_cpu_score"), default=0.0) or 0.0
+    )
+    metrics.gpu_score = (
+        _safe_float(topsis.get("gpu_score") or silicon.get("effective_gpu_score"), default=0.0) or 0.0
+    )
+    metrics.gpu_compute_score = (
+        _safe_float(topsis.get("gpu_compute_score") or silicon.get("gpu_compute_score"), default=metrics.gpu_score)
+        or metrics.gpu_score
+    )
+    metrics.vram_score = (
+        _safe_float(topsis.get("vram_score") or silicon.get("vram_score"), default=15.0) or 15.0
+    )
+    metrics.silicon_index = (
+        _safe_float(topsis.get("silicon_index") or silicon.get("silicon_index"), default=0.0) or 0.0
+    )
+    metrics.power_therm_score = (
+        _safe_float(topsis.get("power_therm_score") or power.get("power_score"), default=0.0) or 0.0
+    )
+    metrics.display_score = (
+        _safe_float(topsis.get("display_score") or disp.get("display_score"), default=0.0) or 0.0
+    )
+    metrics.display_gaming_score = (
+        _safe_float(
+            topsis.get("display_gaming_score") or disp.get("display_gaming_score"),
+            default=metrics.display_score,
         )
-        metrics.gpu_score = (
-            _safe_float(topsis.get("gpu_score") or silicon.get("effective_gpu_score"), default=0.0) or 0.0
+        or metrics.display_score
+    )
+    metrics.display_creator_score = (
+        _safe_float(
+            topsis.get("display_creator_score") or disp.get("display_creator_score"),
+            default=metrics.display_score,
         )
-        metrics.gpu_compute_score = (
-            _safe_float(topsis.get("gpu_compute_score") or silicon.get("gpu_compute_score"), default=metrics.gpu_score)
-            or metrics.gpu_score
+        or metrics.display_score
+    )
+    metrics.mobility_score = (
+        _safe_float(topsis.get("mobility_score") or mob.get("mobility_score"), default=0.0) or 0.0
+    )
+    metrics.battery_score = (
+        _safe_float(topsis.get("battery_score") or mob.get("battery_score"), default=metrics.mobility_score)
+        or metrics.mobility_score
+    )
+    metrics.portability_score = (
+        _safe_float(
+            topsis.get("portability_score") or mob.get("portability_score"),
+            default=metrics.mobility_score,
         )
-        metrics.vram_score = (
-            _safe_float(topsis.get("vram_score") or silicon.get("vram_score"), default=15.0) or 15.0
+        or metrics.mobility_score
+    )
+    metrics.longevity_score = (
+        _safe_float(topsis.get("longevity_score") or longv.get("longevity_score"), default=0.0) or 0.0
+    )
+    metrics.upgradeability_score = (
+        _safe_float(
+            topsis.get("upgradeability_score") or longv.get("upgradeability_score"),
+            default=metrics.longevity_score,
         )
-        metrics.silicon_index = (
-            _safe_float(topsis.get("silicon_index") or silicon.get("silicon_index"), default=0.0) or 0.0
+        or metrics.longevity_score
+    )
+    metrics.build_quality_score = (
+        _safe_float(
+            topsis.get("build_quality_score") or longv.get("build_quality_score"),
+            default=metrics.longevity_score,
         )
-        metrics.power_therm_score = (
-            _safe_float(topsis.get("power_therm_score") or power.get("power_score"), default=0.0) or 0.0
-        )
-        metrics.display_score = (
-            _safe_float(topsis.get("display_score") or disp.get("display_score"), default=0.0) or 0.0
-        )
-        metrics.display_gaming_score = (
-            _safe_float(
-                topsis.get("display_gaming_score") or disp.get("display_gaming_score"),
-                default=metrics.display_score,
-            )
-            or metrics.display_score
-        )
-        metrics.display_creator_score = (
-            _safe_float(
-                topsis.get("display_creator_score") or disp.get("display_creator_score"),
-                default=metrics.display_score,
-            )
-            or metrics.display_score
-        )
-        metrics.mobility_score = (
-            _safe_float(topsis.get("mobility_score") or mob.get("mobility_score"), default=0.0) or 0.0
-        )
-        metrics.battery_score = (
-            _safe_float(topsis.get("battery_score") or mob.get("battery_score"), default=metrics.mobility_score)
-            or metrics.mobility_score
-        )
-        metrics.portability_score = (
-            _safe_float(
-                topsis.get("portability_score") or mob.get("portability_score"),
-                default=metrics.mobility_score,
-            )
-            or metrics.mobility_score
-        )
-        metrics.longevity_score = (
-            _safe_float(topsis.get("longevity_score") or longv.get("longevity_score"), default=0.0) or 0.0
-        )
-        metrics.upgradeability_score = (
-            _safe_float(
-                topsis.get("upgradeability_score") or longv.get("upgradeability_score"),
-                default=metrics.longevity_score,
-            )
-            or metrics.longevity_score
-        )
-        metrics.build_quality_score = (
-            _safe_float(
-                topsis.get("build_quality_score") or longv.get("build_quality_score"),
-                default=metrics.longevity_score,
-            )
-            or metrics.longevity_score
-        )
-        metrics.ergonomics_score = _safe_float(topsis.get("ergonomics_score"), default=0.0) or 0.0
-        metrics.connectivity_score = _safe_float(topsis.get("connectivity_score"), default=0.0) or 0.0
-        nlp_score = topsis.get("community_nlp_score")
-        if nlp_score is None:
-            nlp_score = community_reviews.get("community_nlp_score")
+        or metrics.longevity_score
+    )
+    metrics.ergonomics_score = _safe_float(topsis.get("ergonomics_score"), default=0.0) or 0.0
+    metrics.connectivity_score = _safe_float(topsis.get("connectivity_score"), default=0.0) or 0.0
+    # Preserve or update community review NLP and aspect scores.
+    nlp_score = topsis.get("community_nlp_score")
+    if nlp_score is None:
+        nlp_score = community_reviews.get("community_nlp_score")
+    if not (preserve_existing_reviews and metrics.community_nlp_score is not None and nlp_score is None):
         metrics.community_nlp_score = _safe_float(nlp_score, default=56.0)
         if metrics.community_nlp_score is None:
             metrics.community_nlp_score = 56.0
-        metrics.value_score = _safe_float(topsis.get("value_score") or econ.get("value_score"), default=0.0) or 0.0
+    metrics.value_score = _safe_float(topsis.get("value_score") or econ.get("value_score"), default=0.0) or 0.0
 
-        # Community Review Sub-Aspect Scores (default neutral 75.00)
-        aspect_columns = (
-            ("thermals_score", "thermals_score"),
-            ("acoustics_score", "acoustics_score"),
-            ("build_and_hinges_score", "build_and_hinges_score"),
-            ("keyboard_and_trackpad_score", "keyboard_and_trackpad_score"),
-            ("real_battery_and_reliability_score", "real_battery_and_reliability_score"),
-        )
-        for column_name, aspect_key in aspect_columns:
-            score = _safe_float(aspect_scores.get(aspect_key), default=75.0)
-            setattr(metrics, column_name, 75.0 if score is None else score)
+    # Community Review Sub-Aspect Scores (default neutral 75.00)
+    aspect_columns = (
+        ("thermals_score", "thermals_score"),
+        ("acoustics_score", "acoustics_score"),
+        ("build_and_hinges_score", "build_and_hinges_score"),
+        ("keyboard_and_trackpad_score", "keyboard_and_trackpad_score"),
+        ("real_battery_and_reliability_score", "real_battery_and_reliability_score"),
+    )
+    for column_name, aspect_key in aspect_columns:
+        existing_val = getattr(metrics, column_name, None)
+        if preserve_existing_reviews and existing_val is not None and aspect_key not in aspect_scores:
+            continue
+        score = _safe_float(aspect_scores.get(aspect_key), default=75.0)
+        setattr(metrics, column_name, 75.0 if score is None else score)
 
-        # Operational Meta
-        metrics.effective_price_egp = (
-            _safe_float(topsis.get("effective_price_egp") or econ.get("min_price_egp"), default=0.0) or 0.0
-        )
-        metrics.is_recommendable_price = _safe_bool(topsis.get("is_recommendable_price"), True)
-        metrics.in_stock_active = _safe_bool(topsis.get("in_stock_active"), True)
+    # Operational Meta
+    metrics.effective_price_egp = (
+        _safe_float(topsis.get("effective_price_egp") or econ.get("min_price_egp"), default=0.0) or 0.0
+    )
+    metrics.is_recommendable_price = _safe_bool(topsis.get("is_recommendable_price"), True)
+    metrics.in_stock_active = _safe_bool(topsis.get("in_stock_active"), True)
 
-        # Computed Sub-Metrics & Tiers
-        metrics.delta_p_watts = _safe_float(power.get("delta_p_watts"), default=0.0) or 0.0
-        metrics.simultaneous_load_w = _safe_float(power.get("simultaneous_load_w"), default=0.0) or 0.0
-        metrics.electrical_status = _safe_str(power.get("electrical_status"), "UNKNOWN", max_length=30) or "UNKNOWN"
-        metrics.estimated_battery_hours = _safe_float(mob.get("battery_hours_estimate"), default=0.0) or 0.0
-        metrics.silicon_tier = _safe_str(silicon.get("tgp_source"), "STANDARD", max_length=50) or "STANDARD"
-        metrics.display_tier = _safe_str(disp.get("color_gamut_tier"), "STANDARD", max_length=50) or "STANDARD"
-        metrics.portability_tier = _safe_str(mob.get("portability_tier"), "BALANCED", max_length=30) or "BALANCED"
-        metrics.upgradeability_tier = (
-            _safe_str(longv.get("upgradeability_tier"), "MODERATE", max_length=50) or "MODERATE"
-        )
-        metrics.is_copilot_plus_pc = _safe_bool(silicon.get("is_copilot_plus_pc"), False)
-        metrics.pricing_status = (
-            _safe_str(econ.get("pricing_status"), "IN_STOCK_ACTIVE", max_length=30) or "IN_STOCK_ACTIVE"
-        )
+    # Computed Sub-Metrics & Tiers
+    metrics.delta_p_watts = _safe_float(power.get("delta_p_watts"), default=0.0) or 0.0
+    metrics.simultaneous_load_w = _safe_float(power.get("simultaneous_load_w"), default=0.0) or 0.0
+    metrics.electrical_status = _safe_str(power.get("electrical_status"), "UNKNOWN", max_length=30) or "UNKNOWN"
+    metrics.estimated_battery_hours = _safe_float(mob.get("battery_hours_estimate"), default=0.0) or 0.0
+    metrics.silicon_tier = _safe_str(silicon.get("tgp_source"), "STANDARD", max_length=50) or "STANDARD"
+    metrics.display_tier = _safe_str(disp.get("color_gamut_tier"), "STANDARD", max_length=50) or "STANDARD"
+    metrics.portability_tier = _safe_str(mob.get("portability_tier"), "BALANCED", max_length=30) or "BALANCED"
+    metrics.upgradeability_tier = (
+        _safe_str(longv.get("upgradeability_tier"), "MODERATE", max_length=50) or "MODERATE"
+    )
+    metrics.is_copilot_plus_pc = _safe_bool(silicon.get("is_copilot_plus_pc"), False)
+    metrics.pricing_status = (
+        _safe_str(econ.get("pricing_status"), "IN_STOCK_ACTIVE", max_length=30) or "IN_STOCK_ACTIVE"
+    )
 
-        metrics.updated_at = now
+    metrics.updated_at = now
