@@ -485,7 +485,7 @@ Built with **.NET 10** following **Clean Architecture** (`Users.Domain`, `Users.
 - **Inter-Service & External Protections**: Mandatory `X-API-Key` enforcement on internal `scraper-service` and `ai-recommender-service` endpoints, `ip.is_global` SSRF guards on URL fetchers, path-traversal confinement on output directories and `job_id`, TLS certificate validation on SMTP, and non-root container execution (`USER app` / `USER $APP_UID`).
 - **Automated Security Gates (`.github/workflows/`)**:
   - `pr_ci.yaml` runs the selected service pipelines in parallel, then reports one `PR CI` result. Reusable steps live in `.github/actions/`.
-  - `publish_images.yaml` builds and scans each selected service on `main`, then publishes a GHCR image and GitHub prerelease with the same service-specific tag. The `lapick-image.json` release asset records the image digest and source commit.
+  - `publish_images.yaml` builds and scans each service whose build context changed on `main`. It uses that service directory to calculate the next version, then publishes a GHCR image and GitHub prerelease with the same service-specific tag. The `lapick-image.json` release asset records the image digest and source commit. A shared workflow or Compose change can trigger PR checks across services. RCs are published for the service directories that changed.
   - `promote.yml` accepts a service and prerelease tag. Configure the GitHub `production` environment with required reviewers and restrict it to `main` before using promotion. It verifies the candidate digest, tags that same digest with the stable version, and then publishes the stable GitHub Release.
 
 ---

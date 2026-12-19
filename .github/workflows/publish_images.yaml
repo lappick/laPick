@@ -3,20 +3,6 @@ name: Release · Build and publish RC
 on:
   push:
     branches: [main]
-    paths:
-      - 'frontend/**'
-      - 'services/catalog-service/**'
-      - 'services/ai-recommender-service/**'
-      - 'services/users-service/**'
-      - 'services/notifications-service/**'
-      - 'services/scraper-service/**'
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - 'scripts/ci/**'
-      - 'docker-compose*.yml'
-      - 'docker/**'
-      - 'nginx/**'
-      - 'dockerfile_security.rego'
 
 permissions:
   contents: read
@@ -36,7 +22,7 @@ jobs:
       - id: select
         env:
           PUSH_BASE_SHA: ${{ github.event.before }}
-        run: python3 scripts/ci/select-services.py
+        run: python3 scripts/ci/select-services.py --publish
 
   publish:
     needs: changes
