@@ -11,7 +11,38 @@ on:
         type: string
 
 jobs:
+  select:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      selection: ${{ steps.candidate.outputs.selection }}
+      tag: ${{ steps.candidate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Select the candidate for approval
+        id: candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVICE: ${{ inputs.service }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          IMAGE_PREFIX: ${{ vars.GHCR_IMAGE_PREFIX || 'lapick' }}
+        run: |
+          selection=$(python3 scripts/deploy/lapick.py --repo "$GITHUB_REPOSITORY" \
+            --image-prefix "${IMAGE_PREFIX,,}" select --service "$SERVICE" --prerelease "$PRERELEASE")
+          stable=$(jq -er '.tag' <<< "$selection")
+          printf 'selection=%s\ntag=%s\n' "$selection" "$stable" >> "$GITHUB_OUTPUT"
+          jq -r '"### Candidate for production approval\n\n- RC `\(.prerelease)`\n- Stable tag `\(.tag)`\n- Commit `\(.commit)`\n- Image `\(.image)@\(.digest)`"' \
+            <<< "$selection" >> "$GITHUB_STEP_SUMMARY"
+
   promote:
+    name: Promote ${{ needs.select.outputs.tag }}
+    needs: select
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -44,41 +75,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SERVICE: ${{ inputs.service }}
           VM_DELIVERY_SERVICES: ${{ vars.LAPICK_VM_DELIVERY_SERVICES }}
-          PRERELEASE: ${{ inputs.prerelease }}
-          GHCR_IMAGE_PREFIX: ${{ vars.GHCR_IMAGE_PREFIX || 'lapick' }}
+          SELECTION: ${{ needs.select.outputs.selection }}
+          IMAGE_PREFIX: ${{ vars.GHCR_IMAGE_PREFIX || 'lapick' }}
         run: |
-          number='(0|[1-9][0-9]*)'
-          version="$number\.$number\.$number"
-          if [[ ! "$PRERELEASE" =~ ^$SERVICE-v$version-rc\.[1-9][0-9]*\.[1-9][0-9]*$ ]]; then
-            echo 'Select a Lapick prerelease tag for this service.' >&2
+          prerelease=$(jq -er '.prerelease' <<< "$SELECTION")
+          checked=$(python3 scripts/deploy/lapick.py --repo "$GITHUB_REPOSITORY" \
+            --image-prefix "${IMAGE_PREFIX,,}" select --service "$SERVICE" --prerelease "$prerelease")
+          if [[ "$checked" != "$SELECTION" ]]; then
+            echo 'The prerelease manifest changed after selection. Start a new promotion.' >&2
             exit 1
           fi
-          stable="${PRERELEASE%-rc.*}"
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${GHCR_IMAGE_PREFIX,,}-$SERVICE"
-          commit=$(git rev-parse --verify "refs/tags/$PRERELEASE^{commit}")
+          stable=$(jq -er '.tag' <<< "$SELECTION")
+          image=$(jq -er '.image' <<< "$SELECTION")
+          digest=$(jq -er '.digest' <<< "$SELECTION")
+          commit=$(jq -er '.commit' <<< "$SELECTION")
+          test "$(git rev-parse --verify "refs/tags/$prerelease^{commit}")" = "$commit"
           git merge-base --is-ancestor "$commit" HEAD
 
           work=$(mktemp -d)
           trap 'rm -rf -- "$work"' EXIT
-          gh release view "$PRERELEASE" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease |
-            jq -e '.isPrerelease and (.isDraft | not)' >/dev/null
-          gh release download "$PRERELEASE" --repo "$GITHUB_REPOSITORY" \
-            --pattern lapick-image.json --dir "$work"
-          digest=$(jq -er --arg service "$SERVICE" --arg tag "$PRERELEASE" \
-            --arg image "$image" --arg commit "$commit" '
-              select(.service == $service and .tag == $tag and .image == $image and .commit == $commit)
-              | .digest | select(test("^sha256:[0-9a-f]{64}$"))' "$work/lapick-image.json")
-
+          manifest="$work/lapick-image.json"
+          jq 'del(.prerelease)' <<< "$SELECTION" > "$manifest"
+          existing=false
           if git show-ref --verify --quiet "refs/tags/$stable"; then
-            echo "Stable Git tag $stable already exists. Select a newer prerelease." >&2
-            exit 1
+            if [[ "$(git rev-parse --verify "refs/tags/$stable^{commit}")" != "$commit" ]] ||
+               ! gh release view "$stable" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease |
+                 jq -e '.isDraft == false and .isPrerelease == false' >/dev/null ||
+               ! gh release download "$stable" --repo "$GITHUB_REPOSITORY" \
+                 --pattern lapick-image.json --output - |
+                 jq -e --slurpfile expected "$manifest" '
+                   {service,tag,image,digest,commit} == $expected[0]' >/dev/null; then
+              echo "Stable version $stable does not match $prerelease. Publish a candidate for the next version." >&2
+              exit 1
+            fi
+            existing=true
           fi
 
           image_digest() {
             docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' |
               jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))'
           }
-          test "$(image_digest "$image:$PRERELEASE")" = "$digest"
+          test "$(image_digest "$image:$prerelease")" = "$digest"
           if current=$(image_digest "$image:$stable" 2>"$work/inspect-error"); then
             test "$current" = "$digest"
           elif grep -Eqi 'manifest unknown|not found' "$work/inspect-error"; then
@@ -88,35 +125,22 @@ jobs:
             exit 1
           fi
           test "$(image_digest "$image:$stable")" = "$digest"
-          mkdir "$work/stable"
-          manifest="$work/stable/lapick-image.json"
-          jq --arg tag "$stable" '.tag = $tag' "$work/lapick-image.json" > "$manifest"
+          if [[ "$existing" == false ]]; then
+            gh release create "$stable" "$manifest" --repo "$GITHUB_REPOSITORY" \
+              --target "$commit" --latest=false --title "$stable" \
+              --notes "Promoted $prerelease using image $image@$digest."
+          fi
+          printf '### Stable release\n\n[%s](%s/%s/releases/tag/%s)\n' \
+            "$stable" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$stable" >> "$GITHUB_STEP_SUMMARY"
 
           if [[ " $VM_DELIVERY_SERVICES " == *" $SERVICE "* ]]; then
-            deadline=$(( $(date +%s) + 1200 ))
-            jq --argjson deadline "$deadline" '.rollout_deadline = $deadline' "$manifest" > "$work/payload.json"
-            jq --arg ref "$commit" --arg service "$SERVICE" --arg tag "$stable" '
-              {
-                ref: $ref, task: "lapick:vm", auto_merge: false, required_contexts: [],
-                environment: ("production/" + $service), production_environment: true,
-                description: $tag, payload: .
-              }
-            ' "$work/payload.json" > "$work/deployment.json"
-            deployment_id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/deployments" --input "$work/deployment.json" |
-              jq -er '.id | select(type == "number" and . > 0)')
-            jq --argjson id "$deployment_id" '.deployment_id = $id' "$work/payload.json" > "$manifest"
+            deployment_id=$(python3 scripts/deploy/lapick.py --repo "$GITHUB_REPOSITORY" \
+              --image-prefix "${IMAGE_PREFIX,,}" request --service "$SERVICE" --tag "$stable" \
+              --digest "$digest" --commit "$commit")
+            echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
+          else
+            echo 'VM delivery is disabled for this service.' >> "$GITHUB_STEP_SUMMARY"
           fi
-
-          if ! gh release create "$stable" "$manifest" --repo "$GITHUB_REPOSITORY" \
-            --target "$commit" --latest=false --title "$stable" \
-            --notes "Promoted $PRERELEASE using image $image@$digest."; then
-            if [[ -n "${deployment_id:-}" ]]; then
-              gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment_id/statuses" \
-                -f state=error -f description='Could not publish the stable release' -F auto_inactive=false >/dev/null
-            fi
-            exit 1
-          fi
-          echo "deployment_id=${deployment_id:-}" >> "$GITHUB_OUTPUT"
 
       - name: Wait for VM rollout result
         if: steps.promotion.outputs.deployment_id != ''
@@ -126,5 +150,7 @@ jobs:
           DEPLOYMENT_ID: ${{ steps.promotion.outputs.deployment_id }}
           SERVICE: ${{ inputs.service }}
         run: |
+          result=0
           python3 scripts/deploy/lapick.py --repo "$GITHUB_REPOSITORY" wait \
-            --deployment-id "$DEPLOYMENT_ID" --service "$SERVICE"
+            --deployment-id "$DEPLOYMENT_ID" --service "$SERVICE" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || result=$?
+          exit "$result"
