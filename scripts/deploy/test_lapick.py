@@ -1,15 +1,18 @@
 import argparse
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import lapick
 
 
 def release(tag, prerelease=False, draft=False):
-    return {"tag_name": tag, "prerelease": prerelease, "draft": draft, "published_at": "published"}
+    return {
+        "tag_name": tag, "prerelease": prerelease, "draft": draft, "published_at": "published",
+        "assets": [{"name": "lapick-image.json"}],
+    }
 
 
 def record(tag, digest, deployment_id):
@@ -18,6 +21,15 @@ def record(tag, digest, deployment_id):
         "service": service, "tag": tag, "image": f"ghcr.io/example/lapick-{service}",
         "digest": "sha256:" + digest * 64, "commit": "e" * 40,
         "deployment_id": deployment_id, "rollout_deadline": 2_000_000_000,
+    }
+
+
+def deployment(record, *, legacy=False):
+    return {
+        "id": record["deployment_id"], "task": "lapick:vm",
+        "environment": f"production/{record['service']}", "sha": record["commit"],
+        "ref": record["commit"] if legacy else record["tag"],
+        "payload": {key: value for key, value in record.items() if key != "deployment_id"},
     }
 
 
@@ -42,15 +54,100 @@ class DeliveryTest(unittest.TestCase):
         ]), {"catalog-service": release("catalog-service-v1.0.0"), "frontend": release("frontend-v1.10.0")})
 
     def test_rejects_unapproved_image_and_mismatched_deployment(self):
-        with self.assertRaisesRegex(ValueError, "deployment metadata"):
+        with self.assertRaisesRegex(ValueError, "invalid image manifest"):
             lapick.validate_release(self.candidate, "frontend", self.candidate["tag"], "ghcr.io/other/frontend")
-        deployment = {
-            "task": "lapick:vm", "environment": "production/frontend",
-            "sha": self.candidate["commit"], "payload": {**self.candidate, "digest": self.previous["digest"]},
-        }
-        with patch.object(lapick, "github", return_value=json.dumps(deployment)):
-            with self.assertRaisesRegex(ValueError, "does not match"):
-                lapick.validate_deployment(self.args.repo, self.candidate)
+        mismatched = deployment(self.candidate)
+        mismatched["payload"]["digest"] = self.previous["digest"]
+        with (
+            patch.object(lapick, "github", return_value=json.dumps(mismatched)),
+            self.assertRaisesRegex(ValueError, "does not match"),
+        ):
+            lapick.latest_attempt(self.args.repo, self.candidate)
+
+    def test_blank_rc_selects_highest_unpublished_version_and_numeric_run(self):
+        chosen = "frontend-v1.10.0-rc.12.1"
+        self.args.service, self.args.prerelease = "frontend", ""
+        releases = [release(self.previous["tag"])] + [release(tag, prerelease=True) for tag in (
+            "frontend-v1.9.0-rc.99.1", "frontend-v1.10.0-rc.9.1", chosen, "catalog-service-v9.0.0-rc.1.1",
+        )]
+        releases.append(release("frontend-v2.0.0-rc.1.1", prerelease=True, draft=True))
+        with patch.object(lapick, "published_releases", return_value=releases), patch.object(
+            lapick, "download_manifest", return_value={**self.candidate, "tag": chosen},
+        ) as download:
+            selection = lapick.select_candidate(self.args)
+            download.assert_called_once_with(self.args.repo, chosen)
+            self.assertEqual((selection["prerelease"], selection["tag"]), (chosen, self.candidate["tag"]))
+
+    @patch.object(lapick, "run")
+    @patch.object(lapick, "apply_image")
+    @patch.object(lapick, "last_status")
+    @patch.object(lapick, "download_manifest")
+    @patch.object(lapick, "github")
+    def test_failed_pull_can_retry_same_release_under_a_new_id(self, github, download, status, apply, run):
+        manifest = {key: self.candidate[key] for key in lapick.RELEASE_KEYS}
+        download.return_value = manifest
+        status.return_value = {}
+        watch = self.args
+        request = argparse.Namespace(**{
+            **vars(watch), "service": "frontend", "tag": manifest["tag"],
+            "digest": manifest["digest"], "commit": manifest["commit"],
+        })
+        release_list = json.dumps(release(manifest["tag"]))
+        legacy_attempt = json.dumps(deployment(self.candidate, legacy=True))
+        run.side_effect = RuntimeError("disk full")
+        github.side_effect = [release_list, legacy_attempt, "", ""]
+        lapick.reconcile(watch, self.state)
+        self.assertEqual(self.state["failed"], {"frontend": 12})
+        self.assertEqual(self.state["active"]["frontend"], self.previous)
+        apply.assert_not_called()
+
+        status.return_value = {"state": "failure"}
+        github.side_effect = [legacy_attempt, json.dumps({"id": 13, "sha": manifest["commit"]})]
+        self.assertEqual(lapick.request_rollout(request), 13)
+        request_body = json.loads(github.call_args.kwargs["input_text"])
+        self.assertEqual(request_body["ref"], manifest["tag"])
+        self.assertEqual(request_body["payload"]["digest"], manifest["digest"])
+        new_attempt = json.dumps(deployment({**request_body["payload"], "deployment_id": 13}))
+
+        run.side_effect = None
+        status.return_value = {}
+        github.side_effect = [release_list, legacy_attempt + "\n" + new_attempt, "", "", ""]
+        lapick.reconcile(watch, self.state)
+        self.assertEqual(self.state["active"]["frontend"]["deployment_id"], 13)
+        self.assertEqual(self.state["active"]["frontend"]["digest"], manifest["digest"])
+        self.assertEqual(run.call_args.args[2], lapick.reference(manifest))
+        self.assertIn("state=success", github.call_args_list[-2].args)
+
+    def test_running_or_successful_attempt_is_reused(self):
+        self.args.service = "frontend"
+        self.args.tag = self.candidate["tag"]
+        self.args.digest = self.candidate["digest"]
+        self.args.commit = self.candidate["commit"]
+        with patch.object(lapick, "download_manifest", return_value=self.candidate), patch.object(
+            lapick, "github", return_value=json.dumps(deployment(self.candidate)),
+        ) as github:
+            for state in ("in_progress", "success"):
+                with self.subTest(state=state), patch.object(lapick, "last_status", return_value={"state": state}):
+                    self.assertEqual(lapick.request_rollout(self.args), 12)
+            self.assertEqual(github.call_count, 2)
+            self.assertTrue(all("--method" not in call.args for call in github.call_args_list))
+
+    def test_expired_attempt_gets_a_new_deadline(self):
+        self.args.service = "frontend"
+        self.args.tag = self.candidate["tag"]
+        self.args.digest = self.candidate["digest"]
+        self.args.commit = self.candidate["commit"]
+        now = self.candidate["rollout_deadline"] + 1
+        response = json.dumps({"id": 13, "sha": self.args.commit})
+        with (
+            patch.object(lapick.time, "time", return_value=now),
+            patch.object(lapick, "download_manifest", return_value=self.candidate),
+            patch.object(lapick, "last_status", return_value={"state": "in_progress"}),
+            patch.object(lapick, "github", side_effect=[json.dumps(deployment(self.candidate)), response]) as github,
+        ):
+            self.assertEqual(lapick.request_rollout(self.args), 13)
+        self.assertEqual(json.loads(github.call_args.kwargs["input_text"])["payload"]["rollout_deadline"],
+                         now + lapick.ROLLOUT_WINDOW)
 
     @patch.object(lapick, "run")
     @patch.object(lapick, "apply_image")
@@ -73,7 +170,7 @@ class DeliveryTest(unittest.TestCase):
         lapick.rollout(self.args, self.state, self.candidate)
         self.assertEqual(apply.call_args.args[1], {"frontend": self.previous})
         self.assertEqual(self.state["active"], {"frontend": self.previous})
-        self.assertEqual(self.state["failed"], {"frontend": self.candidate["tag"]})
+        self.assertEqual(self.state["failed"], {"frontend": self.candidate["deployment_id"]})
         self.assertIsNone(self.state["inflight"])
         self.assertIn("state=failure", github.call_args.args)
         self.assertIn("restored frontend-v1.9.0", github.call_args.args[5])
@@ -117,15 +214,16 @@ class DeliveryTest(unittest.TestCase):
             self.assertEqual(lapick.wait_for_vm(args), 0)
 
     @patch.object(lapick, "run")
-    @patch.object(lapick, "validate_deployment")
+    @patch.object(lapick, "latest_attempt")
     @patch.object(lapick, "last_status", return_value={})
     @patch.object(lapick, "github")
-    def test_dry_run_reads_release_and_never_calls_docker(self, github, _status, _validate, run):
+    def test_dry_run_reads_release_and_never_calls_docker(self, github, _status, attempt, run):
         self.args.apply = False
         github.return_value = json.dumps({
             **release(self.candidate["tag"]), "assets": [{"name": "lapick-image.json"}],
         })
         run.return_value = json.dumps(self.candidate)
+        attempt.return_value = self.candidate
         lapick.reconcile(self.args, self.state)
         self.assertEqual(run.call_args.args[:3], ("gh", "release", "download"))
         run.assert_called_once()
