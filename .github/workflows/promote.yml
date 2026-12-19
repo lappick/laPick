@@ -1,4 +1,4 @@
-name: Promote a Lapick prerelease
+name: Release · Promote
 
 on:
   workflow_dispatch:
@@ -15,8 +15,8 @@ on:
           - frontend
           - notifications-service
       prerelease:
-        description: GitHub prerelease tag for the selected service
-        required: true
+        description: Exact RC tag to promote or retry. Leave blank for the latest eligible RC.
+        required: false
         type: string
 
 permissions:

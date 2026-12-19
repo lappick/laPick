@@ -301,9 +301,13 @@ Once the watcher manages Frontend, keep manual `--build` commands targeted to se
 
 ## What you’ll see in GitHub
 
-- **Success.** The VM verified the running digest and health checks. GitHub records the release under `production/frontend`.
+Open **Actions → Release · Promote** and choose the service. Leave the RC field blank to select the latest eligible prerelease, or enter an exact RC tag. The selection job shows the RC, commit, and image digest before production approval. The promotion summary links to the stable release and shows the VM rollout result. Use `prerelease:false` in the Releases search to see stable releases.
+
+- **Success.** The VM verified the running digest and health checks. GitHub records the stable tag under the service’s production deployment environment.
 - **Failure.** The rollout failed. If the VM verified rollback, the status names the version it restored.
 - **Unconfirmed.** The VM result did not reach GitHub within 20 minutes. A delayed callback can update the deployment history later. The promotion run still records the timeout.
+
+After fixing a failed rollout, open **Release · Promote** again and enter the same RC tag. GitHub will use the existing stable release and request a new rollout of its exact image digest. An RC with a different image needs the next stable version. Keep the RC tag and its release manifest for retries. Update the VM watcher before using the promotion workflow that requests deployments by stable tag.
 
 Add one service at a time after verifying the first automatic Frontend rollout and a rollback on a disposable stack. Keep database migrations on their own approved path, since an image rollback cannot reverse a schema change. When you onboard the AI batch worker, promotion prepares its image for the next batch. The watcher reports that it ran successfully after the batch exits successfully. Run it with `python3 scripts/deploy/lapick.py --repo lappick/laPick --compose docker-compose-local.yml batch` from the same checkout.
 

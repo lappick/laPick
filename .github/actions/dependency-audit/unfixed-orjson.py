@@ -22,13 +22,19 @@ def is_unfixed(advisory, advisory_id):
         if entry.get("package", {}).get("ecosystem") == "PyPI"
         and entry.get("package", {}).get("name") == "orjson"
     ]
-    if not affected or not all(entry.get("ranges") or entry.get("versions") for entry in affected):
-        return False
-
-    return not any(
-        "fixed" in event
+    package_ranges = [
+        version_range
         for entry in affected
         for version_range in entry.get("ranges", [])
+        if version_range["type"] in {"ECOSYSTEM", "SEMVER"}
+    ]
+    if not package_ranges and not any(entry.get("versions") for entry in affected):
+        return False
+
+    # A fixed Git revision does not establish that a fixed PyPI release exists.
+    return not any(
+        "fixed" in event
+        for version_range in package_ranges
         for event in version_range["events"]
     )
 
