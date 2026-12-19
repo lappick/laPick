@@ -1,4 +1,4 @@
-name: Publish Lapick prereleases
+name: Release · Build and publish RC
 
 on:
   push:

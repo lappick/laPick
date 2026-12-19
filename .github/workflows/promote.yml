@@ -1,4 +1,4 @@
-name: Promote a Lapick prerelease
+name: Release · Promote
 
 on:
   workflow_dispatch:

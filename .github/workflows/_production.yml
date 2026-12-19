@@ -1,4 +1,4 @@
-name: Promote service release
+name: Promote service release -template
 
 on:
   workflow_call:
