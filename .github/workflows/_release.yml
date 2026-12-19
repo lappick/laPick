@@ -31,9 +31,7 @@ jobs:
         uses: paulhatch/semantic-version@5ae1354e589c5a67345fb2c6e65b025ff676d7c7 # v6.0.7
         with:
           tag_prefix: ${{ inputs.service }}-v
-          change_path: >-
-            ${{ inputs.directory }} .github/workflows .github/actions scripts/ci
-            docker-compose.yml docker-compose-local.yml docker nginx dockerfile_security.rego
+          change_path: ${{ inputs.directory }}
           search_commit_body: true
 
       - name: Check the candidate version
